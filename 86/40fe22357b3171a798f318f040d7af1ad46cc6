@@ -1,0 +1,19 @@
+README.md
+  s_daca2d2612ac73::t_d6abec8eb59c5b 262-266
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8640fe22357b3171a798f318f040d7af1ad46cc6",
+  "prompts": {},
+  "sessions": {
+    "s_daca2d2612ac73": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_daca2d2612ac73",
+        "model": "unknown"
+      },
+      "human_author": "Pradip Kshirsagar <46325902+PradipDKshirsagar@users.noreply.github.com>"
+    }
+  }
+}
