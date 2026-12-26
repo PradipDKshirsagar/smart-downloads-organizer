@@ -1,0 +1,21 @@
+CHANGELOG.md
+  s_f4bf8071b77084::t_378b19cce37d12 8-9,65
+downloads_organizer/__init__.py
+  s_f4bf8071b77084::t_c3eec37d9d6129 17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "69b8d68aab276894b8e0f0d56f5bfbdd84dedd20",
+  "prompts": {},
+  "sessions": {
+    "s_f4bf8071b77084": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_f4bf8071b77084",
+        "model": "unknown"
+      },
+      "human_author": "Pradip Kshirsagar <46325902+PradipDKshirsagar@users.noreply.github.com>"
+    }
+  }
+}
