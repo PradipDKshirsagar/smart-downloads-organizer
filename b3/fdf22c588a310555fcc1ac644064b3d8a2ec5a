@@ -1,0 +1,31 @@
+.github/workflows/tests.yml
+  s_4db06377b639da::t_14f47053de8ed1 9-19,31,33-36
+.gitignore
+  s_4db06377b639da::t_c4b1f44c282a0b 7-8
+README.md
+  s_4db06377b639da::t_576353a32e8487 13,16-23,27-34,54-56,67-68,113-135,139-140,143-144,159-163,169-170,175-186,195,198-204,207-209,215-218
+config.example.toml
+  s_4db06377b639da::t_2714e6b5b634fe 1-37
+organizer.py
+  s_4db06377b639da::t_28d94e7e447635 6,14-21,24-25,34-35,41-49,53,62-179,185,196,208-211,218,235,238,244,247,253,257,275-276,280,282,287-288,296,301,307-316,318,320-324,330,336,343,347,349,351,367,378,405,415,417,421-422,424,429-432,457,464-465,478,493-494,525,541,550,572-573,575-577,579-630,635-647,656-663,669-673,681-688
+pyproject.toml
+  s_4db06377b639da::t_07393c3ec86de2 1-48
+tests/test_organizer.py
+  s_4db06377b639da::t_6dbaec99c022d0 29-31,34,38-41,46-52,117-119,228-229,281-294,296-309,352,387-396,417-574
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b3fdf22c588a310555fcc1ac644064b3d8a2ec5a",
+  "prompts": {},
+  "sessions": {
+    "s_4db06377b639da": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_4db06377b639da",
+        "model": "unknown"
+      },
+      "human_author": "Pradip Kshirsagar <46325902+PradipDKshirsagar@users.noreply.github.com>"
+    }
+  }
+}
