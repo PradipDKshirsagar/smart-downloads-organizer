@@ -1,0 +1,19 @@
+downloads_organizer/agent.py
+  s_2cde7fb0a95c68::t_42bf8dee0a01ff 96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9703c7aa428699d7e8c8feb8aef4251524097c30",
+  "prompts": {},
+  "sessions": {
+    "s_2cde7fb0a95c68": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_2cde7fb0a95c68",
+        "model": "unknown"
+      },
+      "human_author": "Pradip Kshirsagar <46325902+PradipDKshirsagar@users.noreply.github.com>"
+    }
+  }
+}
