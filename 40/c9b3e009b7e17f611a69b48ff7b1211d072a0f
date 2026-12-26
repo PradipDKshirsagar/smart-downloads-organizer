@@ -1,0 +1,35 @@
+CHANGELOG.md
+  s_cd82edbf080fec::t_63a8a1e00dde67 8-14
+README.md
+  s_cd82edbf080fec::t_54ea9ce38bdebc 67-69,187,202-204,209-234,240,271-272
+downloads_organizer/__init__.py
+  s_cd82edbf080fec::t_540460aece2e14 12-13
+downloads_organizer/cli.py
+  s_cd82edbf080fec::t_3c881d18a96f31 9,44-61,66-76,101-122,127
+downloads_organizer/launchagent.py
+  s_cd82edbf080fec::t_eb0e1d89a6e5ce 1-94
+downloads_organizer/paths.py
+  s_cd82edbf080fec::t_37a0a6c444ad80 9-10
+downloads_organizer/watcher.py
+  s_cd82edbf080fec::t_a149bc4aaf4048 1-147
+pyproject.toml
+  s_cd82edbf080fec::t_3066a2c8e3b587 18
+tests/test_organizer.py
+  s_cd82edbf080fec::t_2fe06964661671 3,5,7-8,15,42-47,586-840
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "40c9b3e009b7e17f611a69b48ff7b1211d072a0f",
+  "prompts": {},
+  "sessions": {
+    "s_cd82edbf080fec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_cd82edbf080fec",
+        "model": "unknown"
+      },
+      "human_author": "Pradip Kshirsagar <46325902+PradipDKshirsagar@users.noreply.github.com>"
+    }
+  }
+}
