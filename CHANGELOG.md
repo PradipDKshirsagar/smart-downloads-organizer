@@ -1,0 +1,50 @@
+# Changelog
+
+All notable changes to this project. The format follows [Keep a Changelog](https://keepachangelog.com/),
+and the project uses [semantic versioning](https://semver.org/).
+
+## [0.3.0] - 2026-12-26
+
+### Added
+- `downloads-organizer` command, installable with `pipx install git+https://github.com/PradipDKshirsagar/smart-downloads-organizer.git`.
+  Also runs as `python -m downloads_organizer`, and `--version` prints the version.
+- `--trash-duplicates`: lists exact copies and the file it keeps, asks, then moves the copies to the
+  system Trash so Finder's *Put Back* still works. Each pair is checked again just before trashing.
+- Custom rules from `~/.downloads-organizer/config.toml` or `--config FILE`: add categories, move
+  extensions, define subfolder rules. Mistakes stop the run before anything moves.
+  See `config.example.toml`.
+- CI runs ruff lint and format checks, and a smoke test of the installed command.
+
+### Changed
+- With no folder given, the organizer now previews `~/Downloads` (still a dry run without `--apply`).
+- Undo logs are written to `~/.downloads-organizer/logs/` instead of the project folder.
+  Older logs still work with `--undo`.
+- The code is now a package (`downloads_organizer/`) with one module per job instead of a single
+  `organizer.py`. Behaviour is unchanged.
+- `requirements.txt` is replaced by the dependencies in `pyproject.toml`.
+
+## [0.2.0] - 2026-12-26 (not tagged)
+
+### Added
+- Duplicate detection: exact copies go to `Duplicates/`, including copies of already-sorted files
+  under a different name. Only files of equal size are compared.
+- `--report [N]`: space by file type and by folder, the largest and oldest files, and duplicates,
+  across the whole folder. Moves nothing.
+- Smart subfolders such as `Images/Screenshots`, `Videos/Recordings` and
+  `Documents/Invoices & Receipts`, with `--flat` to turn them off.
+- Undo removes the folders it emptied.
+
+### Fixed
+- The undo log is written as each file moves, so a run that crashes halfway can still be undone.
+- A file named like a category folder (for example a file called `Other`) no longer crashes the run.
+  Files that can't be moved are reported and skipped.
+
+## [0.1.0] - 2026-12-26 (not tagged)
+
+### Added
+- Sorting by extension, with Gemini used only for files the rules can't place (filenames only).
+- Dry run by default, `--apply` to move files, an undo log and `--undo`.
+- Never overwrites: name clashes become `name (1).ext`. Skips hidden files and unfinished downloads.
+- Unit tests and GitHub Actions CI.
+
+[0.3.0]: https://github.com/PradipDKshirsagar/smart-downloads-organizer/releases/tag/v0.3.0

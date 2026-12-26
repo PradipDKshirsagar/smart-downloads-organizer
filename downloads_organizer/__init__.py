@@ -1,0 +1,15 @@
+"""Smart Downloads Organizer: sort a messy Downloads folder safely.
+
+Modules, in the order a run uses them:
+  rules       categories, subfolder rules, config file
+  files       which files to look at
+  duplicates  exact-copy detection
+  ai          Gemini, for files the rules can't place
+  planner     decide where every file goes
+  mover       move files, undo log, undo
+  report      read-only space report
+  cleanup     move duplicates to the Trash
+  cli         the downloads-organizer command
+"""
+
+__version__ = "0.3.0"

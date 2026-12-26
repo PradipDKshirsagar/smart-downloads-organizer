@@ -212,12 +212,27 @@ and a smoke test of the installed command on every push.
 
 ```text
 .
-├── organizer.py              # the CLI: scan -> plan -> move / undo / report / trash
-├── config.example.toml       # sample custom rules
-├── pyproject.toml            # package metadata, `downloads-organizer` command, ruff settings
+├── downloads_organizer/
+│   ├── rules.py        # categories, subfolder rules, config file
+│   ├── files.py        # which files to look at (skips hidden files and partial downloads)
+│   ├── duplicates.py   # exact-copy detection
+│   ├── ai.py           # Gemini, for files the rules can't place
+│   ├── planner.py      # decide where every file goes
+│   ├── mover.py        # move files, undo log, undo
+│   ├── report.py       # read-only space report
+│   ├── cleanup.py      # move duplicates to the Trash
+│   ├── cli.py          # the downloads-organizer command
+│   └── paths.py        # where logs and config live
 ├── tests/test_organizer.py   # unit tests (no network, no real Trash)
+├── config.example.toml       # sample custom rules
+├── pyproject.toml            # package metadata, command, ruff settings
+├── CHANGELOG.md
 └── .github/workflows/tests.yml
 ```
+
+A run flows `cli` → `files` → `planner` (using `duplicates`, `rules` and `ai`) → `mover`.
+
+See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
 
 ## License
 

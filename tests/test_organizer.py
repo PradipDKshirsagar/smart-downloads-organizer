@@ -8,7 +8,7 @@ from io import StringIO
 from pathlib import Path
 from unittest import mock
 
-import organizer
+from downloads_organizer import ai, cli, duplicates, mover, paths, rules
 
 
 def make_files(root: Path, names):
@@ -19,10 +19,10 @@ def make_files(root: Path, names):
 
 
 def run(args):
-    """Run organizer.main quietly and return what it printed."""
+    """Run cli.main quietly and return what it printed."""
     out = StringIO()
     with redirect_stdout(out):
-        organizer.main(args)
+        cli.main(args)
     return out.getvalue()
 
 
@@ -36,7 +36,7 @@ class TempFolderTest(unittest.TestCase):
         self.target = self.root / "downloads"
         self.target.mkdir()
         for name, value in [("LOG_DIR", self.root / "logs"), ("CONFIG_FILE", self.root / "no-config.toml")]:
-            patch = mock.patch.object(organizer, name, value)
+            patch = mock.patch.object(paths, name, value)
             patch.start()
             self.addCleanup(patch.stop)
 
@@ -91,13 +91,13 @@ class OrganizerTest(TempFolderTest):
     def test_ai_choices_used_and_unanswered_files_go_to_other(self):
         make_files(self.target, ["itinerary", "mystery.xyz", "evil"])
         fake = {"itinerary": "Documents", "mystery.xyz": "Other"}  # "evil" unanswered
-        with mock.patch.object(organizer, "classify_with_ai", return_value=fake):
+        with mock.patch.object(ai, "classify_with_ai", return_value=fake):
             run([str(self.target), "--apply"])
         self.assertEqual(self.files(), ["Documents/itinerary", "Other/evil", "Other/mystery.xyz"])
 
     def test_ai_failure_falls_back_to_other(self):
         make_files(self.target, ["mystery.xyz"])
-        with mock.patch.object(organizer, "classify_with_ai", side_effect=RuntimeError("no key")):
+        with mock.patch.object(ai, "classify_with_ai", side_effect=RuntimeError("no key")):
             output = run([str(self.target), "--apply"])
         self.assertIn("[AI ERROR] no key", output)
         self.assertEqual(self.files(), ["Other/mystery.xyz"])
@@ -106,7 +106,7 @@ class OrganizerTest(TempFolderTest):
         make_files(self.target, ["a.pdf", "b.png", "c.zip"])
         run([str(self.target), "--no-ai", "--apply"])
         (log_file,) = (self.root / "logs").glob("moves-*.jsonl")
-        self.assertEqual(len(organizer.read_log(log_file)), 3)
+        self.assertEqual(len(mover.read_log(log_file)), 3)
 
         run(["--undo", str(log_file)])
         self.assertEqual(self.files(), ["a.pdf", "b.png", "c.zip"])
@@ -131,7 +131,7 @@ class OrganizerTest(TempFolderTest):
                 raise PermissionError("Operation not permitted")
             return real_move(src, dest)
 
-        with mock.patch("organizer.shutil.move", side_effect=flaky_move):
+        with mock.patch("downloads_organizer.mover.shutil.move", side_effect=flaky_move):
             output = run([str(self.target), "--no-ai", "--apply"])
 
         self.assertIn("[ERROR] 'b.png': Operation not permitted", output)
@@ -149,12 +149,12 @@ class OrganizerTest(TempFolderTest):
                 raise KeyboardInterrupt  # e.g. Ctrl+C, or the laptop sleeping
             return real_move(src, dest)
 
-        with mock.patch("organizer.shutil.move", side_effect=crash_on_second):
+        with mock.patch("downloads_organizer.mover.shutil.move", side_effect=crash_on_second):
             with self.assertRaises(KeyboardInterrupt):
                 run([str(self.target), "--no-ai", "--apply"])
 
         (log_file,) = (self.root / "logs").glob("moves-*.jsonl")
-        self.assertEqual(len(organizer.read_log(log_file)), 1)
+        self.assertEqual(len(mover.read_log(log_file)), 1)
         run(["--undo", str(log_file)])
         self.assertEqual(self.files(), ["a.pdf", "b.png", "c.zip"])
 
@@ -223,10 +223,10 @@ class OrganizerTest(TempFolderTest):
     def test_duplicates_are_not_sent_to_ai(self):
         self.write("notes", b"same")
         self.write("notes (1)", b"same")
-        with mock.patch.object(organizer, "classify_with_ai", return_value={}) as ai:
+        with mock.patch.object(ai, "classify_with_ai", return_value={}) as fake_ai:
             run([str(self.target), "--apply"])
-        ai.assert_called_once()
-        self.assertEqual(ai.call_args.args[0], ["notes"])
+        fake_ai.assert_called_once()
+        self.assertEqual(fake_ai.call_args.args[0], ["notes"])
         self.assertEqual(self.files(), ["Duplicates/notes (1)", "Other/notes"])
 
     # --- report ---
@@ -378,7 +378,7 @@ class ClassifyWithAiTest(unittest.TestCase):
     def fake_client(self, answers_per_call):
         client = mock.MagicMock()
         client.models.generate_content.side_effect = [
-            mock.Mock(parsed=[organizer.FileCategory(filename=f, category=c) for f, c in answers])
+            mock.Mock(parsed=[ai.FileCategory(filename=f, category=c) for f, c in answers])
             for answers in answers_per_call
         ]
         return client
@@ -395,14 +395,14 @@ class ClassifyWithAiTest(unittest.TestCase):
             ]
         )
         with mock.patch("google.genai.Client", return_value=client):
-            result = organizer.classify_with_ai(["itinerary", "notes", "notes2"])
+            result = ai.classify_with_ai(["itinerary", "notes", "notes2"])
         self.assertEqual(result, {"itinerary": "Documents"})
 
     def test_sends_files_in_batches(self):
         names = [f"file{i}" for i in range(250)]
         client = self.fake_client([[], [], []])
         with mock.patch("google.genai.Client", return_value=client):
-            organizer.classify_with_ai(names)
+            ai.classify_with_ai(names)
         calls = client.models.generate_content.call_args_list
         self.assertEqual(len(calls), 3)  # 100 + 100 + 50
         self.assertIn("file249", calls[2].kwargs["contents"])
@@ -412,12 +412,12 @@ class ClassifyWithAiTest(unittest.TestCase):
         client = mock.MagicMock()
         client.models.generate_content.return_value = mock.Mock(parsed=None)
         with mock.patch("google.genai.Client", return_value=client):
-            self.assertEqual(organizer.classify_with_ai(["x"]), {})
+            self.assertEqual(ai.classify_with_ai(["x"]), {})
 
     def test_custom_folders_are_offered_and_enforced(self):
         client = self.fake_client([[("song", "Music"), ("clip", "Documents")]])
         with mock.patch("google.genai.Client", return_value=client):
-            result = organizer.classify_with_ai(["song", "clip"], ["Music", "Other"])
+            result = ai.classify_with_ai(["song", "clip"], ["Music", "Other"])
         self.assertEqual(result, {"song": "Music"})
         self.assertIn("Music, Other", client.models.generate_content.call_args.kwargs["contents"])
 
@@ -470,7 +470,7 @@ class TrashDuplicatesTest(TempFolderTest):
 
         def edit_original(prompt):
             (self.target / "a.pdf").write_bytes(b"edited!")
-            organizer._hash_cache.clear()
+            duplicates._hash_cache.clear()
             return "y"
 
         with mock.patch("builtins.input", side_effect=edit_original):
@@ -524,16 +524,16 @@ class ConfigTest(TempFolderTest):
         default = self.root / "home-config.toml"
         default.write_text('[categories]\nBooks = ["epub"]\n')
         make_files(self.target, ["novel.epub"])
-        with mock.patch.object(organizer, "CONFIG_FILE", default):
+        with mock.patch.object(paths, "CONFIG_FILE", default):
             run([str(self.target), "--no-ai", "--apply"])
         self.assertEqual(self.files(), ["Books/novel.epub"])
 
     def test_custom_categories_are_offered_to_ai(self):
         cfg = self.config('[categories]\nBooks = ["epub"]\n')
         make_files(self.target, ["mystery"])
-        with mock.patch.object(organizer, "classify_with_ai", return_value={"mystery": "Books"}) as ai:
+        with mock.patch.object(ai, "classify_with_ai", return_value={"mystery": "Books"}) as fake_ai:
             run([str(self.target), "--apply", "--config", str(cfg)])
-        self.assertIn("Books", ai.call_args.args[1])
+        self.assertIn("Books", fake_ai.call_args.args[1])
         self.assertEqual(self.files(), ["Books/mystery"])
 
     def test_report_uses_custom_categories(self):
@@ -568,9 +568,10 @@ class ConfigTest(TempFolderTest):
         self.assertIn("can't read", str(ctx.exception.code))
 
     def test_example_config_in_repo_is_valid(self):
-        example = Path(organizer.__file__).parent / "config.example.toml"
-        rules = organizer.load_config(example)
-        self.assertIn("Images", rules.categories)
+        example = Path(__file__).resolve().parent.parent / "config.example.toml"
+        loaded = rules.load_config(example)
+        self.assertIn("Images", loaded.categories)
+        self.assertIn("Books", loaded.categories)
 
 
 if __name__ == "__main__":

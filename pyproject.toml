@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "smart-downloads-organizer"
-version = "0.3.0"
+dynamic = ["version"]
 description = "Safely sort a messy Downloads folder: rules first, Gemini only for the leftovers, undo for everything."
 readme = "README.md"
 license = "MIT"
@@ -30,14 +30,17 @@ classifiers = [
 dev = ["ruff>=0.6"]
 
 [project.scripts]
-downloads-organizer = "organizer:main"
+downloads-organizer = "downloads_organizer.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/PradipDKshirsagar/smart-downloads-organizer"
 Issues = "https://github.com/PradipDKshirsagar/smart-downloads-organizer/issues"
 
 [tool.setuptools]
-py-modules = ["organizer"]
+packages = ["downloads_organizer"]
+
+[tool.setuptools.dynamic]
+version = { attr = "downloads_organizer.__version__" }
 
 [tool.ruff]
 line-length = 120
