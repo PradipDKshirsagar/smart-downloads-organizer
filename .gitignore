@@ -1,0 +1,6 @@
+.env
+test_downloads/
+
+logs/
+.venv/
+__pycache__/
