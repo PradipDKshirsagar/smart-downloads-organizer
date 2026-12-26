@@ -1,4 +1,6 @@
 import json
+import os
+import shutil
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -93,11 +95,141 @@ class OrganizerTest(unittest.TestCase):
     def test_undo_restores_original_layout(self):
         make_files(self.target, ["a.pdf", "b.png", "c.zip"])
         run([str(self.target), "--no-ai", "--apply"])
-        (log_file,) = (self.root / "logs").glob("moves-*.json")
-        self.assertEqual(len(json.loads(log_file.read_text())), 3)
+        (log_file,) = (self.root / "logs").glob("moves-*.jsonl")
+        self.assertEqual(len(organizer.read_log(log_file)), 3)
 
         run(["--undo", str(log_file)])
         self.assertEqual(self.files(), ["a.pdf", "b.png", "c.zip"])
+
+    def test_undo_still_reads_old_json_array_logs(self):
+        make_files(self.target, ["Documents/a.pdf"])
+        old_log = self.root / "old.json"
+        old_log.write_text(json.dumps([{"from": str(self.target / "a.pdf"),
+                                        "to": str(self.target / "Documents/a.pdf")}]))
+        run(["--undo", str(old_log)])
+        self.assertEqual(self.files(), ["a.pdf"])
+
+    # --- crash safety ---
+
+    def test_failed_move_is_reported_and_the_rest_continue(self):
+        make_files(self.target, ["a.pdf", "b.png", "c.zip"])
+        real_move = shutil.move
+
+        def flaky_move(src, dest):
+            if src.endswith("b.png"):
+                raise PermissionError("Operation not permitted")
+            return real_move(src, dest)
+
+        with mock.patch("organizer.shutil.move", side_effect=flaky_move):
+            output = run([str(self.target), "--no-ai", "--apply"])
+
+        self.assertIn("[ERROR] 'b.png': Operation not permitted", output)
+        self.assertIn("Failed         1", output)
+        self.assertEqual(self.files(), ["Archives/c.zip", "Documents/a.pdf", "b.png"])
+
+    def test_undo_log_survives_a_crash_mid_run(self):
+        make_files(self.target, ["a.pdf", "b.png", "c.zip"])
+        real_move = shutil.move
+        calls = []
+
+        def crash_on_second(src, dest):
+            calls.append(src)
+            if len(calls) == 2:
+                raise KeyboardInterrupt  # e.g. Ctrl+C, or the laptop sleeping
+            return real_move(src, dest)
+
+        with mock.patch("organizer.shutil.move", side_effect=crash_on_second):
+            with self.assertRaises(KeyboardInterrupt):
+                run([str(self.target), "--no-ai", "--apply"])
+
+        (log_file,) = (self.root / "logs").glob("moves-*.jsonl")
+        self.assertEqual(len(organizer.read_log(log_file)), 1)
+        run(["--undo", str(log_file)])
+        self.assertEqual(self.files(), ["a.pdf", "b.png", "c.zip"])
+
+    def test_undo_skips_a_truncated_last_line(self):
+        make_files(self.target, ["Documents/a.pdf"])
+        log_file = self.root / "crash.jsonl"
+        good = json.dumps({"from": str(self.target / "a.pdf"), "to": str(self.target / "Documents/a.pdf")})
+        log_file.write_text(good + '\n{"from": "/half-writ')
+        output = run(["--undo", str(log_file)])
+        self.assertIn("[WARN]", output)
+        self.assertEqual(self.files(), ["a.pdf"])
+
+    def test_file_named_like_a_category_folder_does_not_crash(self):
+        make_files(self.target, ["Other", "Makefile", "a.pdf"])  # both "Other" and "Makefile" belong in Other/
+        output = run([str(self.target), "--no-ai", "--apply"])
+        self.assertIn("is in the way of the 'Other' folder", output)
+        self.assertIn("Failed         2", output)
+        self.assertEqual(self.files(), ["Documents/a.pdf", "Makefile", "Other"])
+
+    # --- duplicates ---
+
+    def write(self, name, content):
+        path = self.target / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+
+    def test_exact_copies_go_to_duplicates_and_the_original_is_kept(self):
+        self.write("invoice (1).pdf", b"same bytes")
+        self.write("invoice.pdf", b"same bytes")
+        self.write("other.pdf", b"different")
+        run([str(self.target), "--no-ai", "--apply"])
+        self.assertEqual(self.files(), ["Documents/invoice.pdf", "Documents/other.pdf", "Duplicates/invoice (1).pdf"])
+
+    def test_copy_of_an_already_organized_file_is_a_duplicate(self):
+        self.write("Documents/a.pdf", b"same bytes")
+        self.write("a.pdf", b"same bytes")
+        run([str(self.target), "--no-ai", "--apply"])
+        self.assertEqual(self.files(), ["Documents/a.pdf", "Duplicates/a.pdf"])
+
+    def test_same_name_different_content_is_not_a_duplicate(self):
+        self.write("Documents/a.pdf", b"old version")
+        self.write("a.pdf", b"new version")
+        run([str(self.target), "--no-ai", "--apply"])
+        self.assertEqual(self.files(), ["Documents/a (1).pdf", "Documents/a.pdf"])
+
+    def test_empty_files_are_not_treated_as_duplicates(self):
+        self.write("a.txt", b"")
+        self.write("b.txt", b"")
+        run([str(self.target), "--no-ai", "--apply"])
+        self.assertEqual(self.files(), ["Documents/a.txt", "Documents/b.txt"])
+
+    def test_keep_duplicates_flag_sorts_them_normally(self):
+        self.write("a.pdf", b"same")
+        self.write("a copy.pdf", b"same")
+        run([str(self.target), "--no-ai", "--apply", "--keep-duplicates"])
+        self.assertEqual(self.files(), ["Documents/a copy.pdf", "Documents/a.pdf"])
+
+    def test_duplicates_are_not_sent_to_ai(self):
+        self.write("notes", b"same")
+        self.write("notes (1)", b"same")
+        with mock.patch.object(organizer, "classify_with_ai", return_value={}) as ai:
+            run([str(self.target), "--apply"])
+        ai.assert_called_once_with(["notes"])
+        self.assertEqual(self.files(), ["Duplicates/notes (1)", "Other/notes"])
+
+    # --- report ---
+
+    def test_report_shows_space_and_duplicates_and_moves_nothing(self):
+        self.write("big.mp4", b"x" * 5000)
+        self.write("small.pdf", b"x" * 10)
+        self.write("photo.jpg", b"pic" * 100)
+        self.write("photo (1).jpg", b"pic" * 100)
+        old = self.target / "small.pdf"
+        os.utime(old, (0, 0))  # pretend it was downloaded long ago
+
+        output = run([str(self.target), "--report", "2"])
+
+        self.assertIn("4 files", output)
+        self.assertIn("Videos", output)
+        largest = output.split("largest files ---")[1].split("---")[0]
+        self.assertIn("big.mp4", largest.splitlines()[1])
+        oldest = output.split("oldest files ---")[1].split("---")[0]
+        self.assertIn("small.pdf", oldest.splitlines()[1])
+        self.assertIn("1 duplicate files, 300 B reclaimable", output)
+        self.assertIn("photo (1).jpg  (same as photo.jpg)", output)
+        self.assertEqual(self.files(), ["big.mp4", "photo (1).jpg", "photo.jpg", "small.pdf"])
 
     def test_repeated_collisions_keep_counting(self):
         make_files(self.target, ["Documents/a.pdf", "Documents/a (1).pdf", "a.pdf"])
@@ -107,7 +239,7 @@ class OrganizerTest(unittest.TestCase):
     def test_undo_skips_missing_files_and_never_overwrites(self):
         make_files(self.target, ["a.pdf", "b.png"])
         run([str(self.target), "--no-ai", "--apply"])
-        (log_file,) = (self.root / "logs").glob("moves-*.json")
+        (log_file,) = (self.root / "logs").glob("moves-*.jsonl")
 
         (self.target / "Documents/a.pdf").unlink()      # moved file deleted by the user
         (self.target / "b.png").write_text("new file")  # new file in the original spot

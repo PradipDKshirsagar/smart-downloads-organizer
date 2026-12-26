@@ -37,8 +37,16 @@ Dry run only. Re-run with --apply to move files.
 - **Rules first, AI second:** 716 of 718 files in a real Downloads folder were sorted by
   extension alone, with no API calls.
 - **Dry run by default:** nothing moves until you pass `--apply`.
-- **Undo:** every real run writes a JSON log, and `--undo` puts every file back.
-- **Never overwrites:** a name clash becomes `report (1).pdf`.
+- **Undo, even after a crash:** every move is written to the undo log the moment it happens,
+  so `--undo` works even if a run is interrupted halfway (Ctrl+C, a full disk, a laptop going to sleep).
+- **Duplicate detection:** exact copies (`invoice.pdf` and `invoice (1).pdf` with the same contents)
+  go to `Duplicates/` so you can review and delete them. Only files of equal size are compared,
+  so large unique videos are never read.
+- **Space report:** `--report` shows which categories, files and duplicates take up the most space,
+  and the oldest files, without moving anything.
+- **Never overwrites:** a name clash with a *different* file becomes `report (1).pdf`.
+- **Keeps going on errors:** a file that can't be moved (permissions, a file in the way of a folder)
+  is reported and skipped; the rest of the run continues.
 - **Skips what it shouldn't touch:** hidden files (`.DS_Store`) and unfinished downloads
   (`.crdownload`, `.part`, `.download`, `.tmp`).
 - **Constrained AI:** Gemini returns structured JSON and can only choose one of the existing
@@ -51,16 +59,19 @@ Dry run only. Re-run with --apply to move files.
 flowchart LR
     A[Scan folder] --> B{Hidden or<br/>partial download?}
     B -- yes --> S[Skip]
-    B -- no --> C{Known<br/>extension?}
+    B -- no --> X{Exact copy of<br/>another file?}
+    X -- yes --> U[Duplicates]
+    X -- no --> C{Known<br/>extension?}
     C -- yes --> R[Rule table]
     C -- no --> G[Gemini<br/>filenames only]
     G -- error --> O[Other]
-    R --> P[Plan]
+    U --> P[Plan]
+    R --> P
     G --> P
     O --> P
     P --> D{--apply?}
     D -- no --> V[Print preview]
-    D -- yes --> M[Move files<br/>+ write undo log]
+    D -- yes --> M[Move each file<br/>+ log it immediately]
 ```
 
 | Folder | Extensions |
@@ -110,7 +121,7 @@ python organizer.py --apply        # move for real
 ## Usage
 
 ```bash
-python organizer.py [FOLDER] [--apply] [--no-ai] [--undo LOG]
+python organizer.py [FOLDER] [--apply] [--no-ai] [--keep-duplicates] [--report [N]] [--undo LOG]
 ```
 
 | Command | What it does |
@@ -118,14 +129,16 @@ python organizer.py [FOLDER] [--apply] [--no-ai] [--undo LOG]
 | `python organizer.py ~/Downloads` | Preview the plan (dry run) |
 | `python organizer.py ~/Downloads --apply` | Move the files and write an undo log to `logs/` |
 | `python organizer.py ~/Downloads --no-ai` | Never call Gemini; unknown files go to `Other` |
-| `python organizer.py --undo logs/moves-20261226-101500.json` | Revert a previous run |
+| `python organizer.py ~/Downloads --keep-duplicates` | Sort exact copies like any other file |
+| `python organizer.py ~/Downloads --report` | Space by category, 10 largest and oldest files, duplicates. Moves nothing (`--report 25` for 25) |
+| `python organizer.py --undo logs/moves-20261226-101500-123456.jsonl` | Revert a previous run |
 
 `FOLDER` defaults to `./test_downloads` next to the script.
 
 ## Privacy
 
 - Only **filenames** of files with an unknown extension are sent to Gemini.
-  Contents are never read or uploaded.
+  File contents are never uploaded; they are read locally only to spot duplicates.
 - Files with a known extension (including spreadsheets and documents) never leave your machine.
 - Use `--no-ai` to keep everything fully offline.
 
