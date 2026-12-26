@@ -1,0 +1,37 @@
+# Custom rules for downloads-organizer.
+#
+# Copy this file to ~/.downloads-organizer/config.toml (used automatically),
+# or pass it with --config FILE.
+
+# [categories] adds a category, or replaces the extensions of a built-in one.
+# An extension listed here is taken away from whichever built-in category had it.
+# Built-in categories: Documents, Spreadsheets, Images, Videos, Audio, Archives,
+# Installers, Code, Subtitles (and Other for anything unrecognised).
+[categories]
+Books = ["epub", "mobi", "azw3"]
+Data = ["csv", "parquet", "sqlite"]   # csv moves here from Spreadsheets
+Design = ["fig", "sketch", "psd", "ai"]
+
+# [[subfolders]] rules pick a subfolder inside a category from the filename.
+# `pattern` is a case-insensitive regular expression; the first match wins.
+# If you define any rules here, they replace the built-in ones, so copy the
+# built-ins you want to keep.
+[[subfolders]]
+category = "Images"
+pattern = "^(screenshot|screen shot|cleanshot)"
+folder = "Screenshots"
+
+[[subfolders]]
+category = "Videos"
+pattern = "^(screen recording|recording|loom|kapture)|\\.webm$"
+folder = "Recordings"
+
+[[subfolders]]
+category = "Documents"
+pattern = "invoice|receipt|bill\\b"
+folder = "Invoices & Receipts"
+
+[[subfolders]]
+category = "Documents"
+pattern = "resume|\\bcv\\b|offer letter"
+folder = "Career"

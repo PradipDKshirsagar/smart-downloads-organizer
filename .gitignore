@@ -4,3 +4,5 @@ test_downloads/
 logs/
 .venv/
 __pycache__/
+build/
+*.egg-info/

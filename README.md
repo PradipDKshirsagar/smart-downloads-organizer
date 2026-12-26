@@ -10,24 +10,28 @@ Most files are sorted instantly by extension. Only files the rules can't place a
 **Google Gemini**, and only their *filenames*, never their contents.
 
 ```text
-$ python organizer.py ~/Downloads
+$ downloads-organizer
 
 [SKIP] 'Unconfirmed 658413.crdownload' (download in progress)
-[DRY RUN] 'invoice_march.pdf' -> 'Documents/invoice_march.pdf'
-[DRY RUN] 'vacation_photo.jpg' -> 'Images/vacation_photo.jpg'
+[DRY RUN] 'IMG_4821.HEIC' -> 'Images/Photos/IMG_4821.HEIC'
+[DRY RUN] 'Invoice_March.pdf' -> 'Documents/Invoices & Receipts/Invoice_March.pdf'
+[DRY RUN] 'Screen Recording 2026-12-20.mov' -> 'Videos/Recordings/Screen Recording 2026-12-20.mov'
+[DRY RUN] 'Screenshot 2026-12-26 at 10.15.02.png' -> 'Images/Screenshots/Screenshot 2026-12-26 at 10.15.02.png'
+[DRY RUN] 'boarding pass (1).pdf' -> 'Duplicates/boarding pass (1).pdf'
+[DRY RUN] 'boarding pass.pdf' -> 'Documents/boarding pass.pdf'
+[DRY RUN] 'sales_q4.xlsx' -> 'Spreadsheets/sales_q4.xlsx'
+[DRY RUN] 'travel_itinerary' -> 'Other/travel_itinerary'
 ...
 
 --- Summary ---
-Documents      201
-Images         166
-Spreadsheets   145
-Videos         142
-Archives       28
-Code           26
-Installers     7
-Other          2
-Subtitles      1
-Total          718
+Documents                       2
+Documents/Invoices & Receipts   1
+Duplicates                      1
+Images/Photos                   1
+Images/Screenshots              1
+Videos/Recordings               1
+...
+Total                           11
 
 Dry run only. Re-run with --apply to move files.
 ```
@@ -47,6 +51,9 @@ Dry run only. Re-run with --apply to move files.
   That includes copies of each other (`invoice.pdf` and `invoice (1).pdf`) and copies of anything
   already sorted, even under a different name. Only files of equal size are compared,
   so large unique videos are never read.
+- **Safe duplicate cleanup:** `--trash-duplicates` lists every exact copy and the file it keeps,
+  asks before doing anything, and moves the copies to the system Trash, so Finder's *Put Back*
+  still works.
 - **Space report:** `--report` covers the whole folder, including subfolders, and shows space by
   file type and by folder, the largest and oldest files, and duplicates, without moving anything.
 - **Never overwrites:** a name clash with a *different* file becomes `report (1).pdf`.
@@ -57,6 +64,8 @@ Dry run only. Re-run with --apply to move files.
 - **Constrained AI:** Gemini returns structured JSON and can only choose one of the existing
   folders. Anything else is ignored.
 - **Fails safe:** no API key, no network or quota exhausted? Unknown files go to `Other`.
+- **Your own rules:** add categories, move extensions or define subfolder rules in a TOML
+  config file. No code changes needed.
 
 ## How it works
 
@@ -101,19 +110,38 @@ Inside a category, the first matching filename rule picks a subfolder:
 | `Documents/Invoices & Receipts` | names containing `invoice`, `receipt` or `bill` |
 | `Documents/Statements` | names containing `statement` |
 
-To add a category, an extension or a subfolder rule, edit `CATEGORIES` or `SUBFOLDER_RULES`
-at the top of `organizer.py`.
+### Custom rules
+
+Put a config file at `~/.downloads-organizer/config.toml` (used automatically) or pass `--config FILE`:
+
+```toml
+[categories]
+Books = ["epub", "mobi"]
+Data = ["csv", "parquet"]   # csv moves here from Spreadsheets
+
+[[subfolders]]
+category = "Documents"
+pattern = "resume|\\bcv\\b"   # case-insensitive regular expression
+folder = "Career"
+```
+
+- `[categories]` adds a category, or replaces a built-in category's extensions.
+  An extension you list is taken away from the built-in category that had it.
+- `[[subfolders]]` rules replace the built-in subfolder rules, so copy the ones you want to keep.
+- Custom categories are also offered to Gemini for unrecognised files.
+- Mistakes (unknown sections, bad regular expressions, folder names like `../x`) stop the run
+  with a clear message before anything moves.
+
+[`config.example.toml`](config.example.toml) has a complete, commented example.
 
 ## Getting started
 
-Requires Python 3.9 or newer.
+Requires Python 3.9 or newer. The easiest way to install it is with [pipx](https://pipx.pypa.io),
+which puts the `downloads-organizer` command on your PATH in its own environment:
 
 ```bash
-git clone https://github.com/PradipDKshirsagar/smart-downloads-organizer.git
-cd smart-downloads-organizer
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
+pipx install git+https://github.com/PradipDKshirsagar/smart-downloads-organizer.git
+downloads-organizer --help
 ```
 
 Optional, to let Gemini classify unrecognised files: get a free key from
@@ -128,29 +156,34 @@ Without a key, the tool still works and puts unrecognised files in `Other`.
 ### Try it on sample files
 
 ```bash
-mkdir -p test_downloads
-touch test_downloads/{notes.txt,invoice_march.pdf,vacation_photo.jpg,archive_2025.zip,setup_app.dmg,travel_itinerary}
-python organizer.py                # preview on ./test_downloads
-python organizer.py --apply        # move for real
+mkdir -p ~/organizer-demo && cd ~/organizer-demo
+touch "Screenshot 1.png" IMG_4821.HEIC Invoice_March.pdf notes.txt setup_app.dmg travel_itinerary
+downloads-organizer .              # preview
+downloads-organizer . --apply      # move for real
+downloads-organizer --undo <the log path it printed>
 ```
 
 ## Usage
 
 ```bash
-python organizer.py [FOLDER] [--apply] [--no-ai] [--flat] [--keep-duplicates] [--report [N]] [--undo LOG]
+downloads-organizer [FOLDER] [--apply] [--no-ai] [--flat] [--keep-duplicates]
+                    [--report [N]] [--trash-duplicates [--yes]] [--config FILE] [--undo LOG]
 ```
 
 | Command | What it does |
 |---|---|
-| `python organizer.py ~/Downloads` | Preview the plan (dry run) |
-| `python organizer.py ~/Downloads --apply` | Move the files and write an undo log to `logs/` |
-| `python organizer.py ~/Downloads --no-ai` | Never call Gemini; unknown files go to `Other` |
-| `python organizer.py ~/Downloads --flat` | Main categories only, no subfolders |
-| `python organizer.py ~/Downloads --keep-duplicates` | Sort exact copies like any other file |
-| `python organizer.py ~/Downloads --report` | Space by category, 10 largest and oldest files, duplicates. Moves nothing (`--report 25` for 25) |
-| `python organizer.py --undo logs/moves-20261226-101500-123456.jsonl` | Revert a previous run |
+| `downloads-organizer` | Preview the plan for `~/Downloads` (dry run) |
+| `downloads-organizer ~/Desktop` | Preview for another folder |
+| `downloads-organizer --apply` | Move the files and write an undo log |
+| `downloads-organizer --no-ai` | Never call Gemini; unknown files go to `Other` |
+| `downloads-organizer --flat` | Main categories only, no subfolders |
+| `downloads-organizer --keep-duplicates` | Sort exact copies like any other file |
+| `downloads-organizer --report` | Space by file type and folder, 10 largest and oldest files, duplicates. Moves nothing (`--report 25` for 25) |
+| `downloads-organizer --trash-duplicates` | List exact copies, ask, then move them to the Trash (`--yes` skips the question) |
+| `downloads-organizer --config rules.toml` | Use custom rules |
+| `downloads-organizer --undo ~/.downloads-organizer/logs/moves-….jsonl` | Revert a previous run |
 
-`FOLDER` defaults to `./test_downloads` next to the script.
+Undo logs are kept in `~/.downloads-organizer/logs/`. Each run prints the exact `--undo` command.
 
 ## Privacy
 
@@ -159,22 +192,30 @@ python organizer.py [FOLDER] [--apply] [--no-ai] [--flat] [--keep-duplicates] [-
 - Files with a known extension (including spreadsheets and documents) never leave your machine.
 - Use `--no-ai` to keep everything fully offline.
 
-## Running tests
+## Development
 
 ```bash
-python -m unittest -v
+git clone https://github.com/PradipDKshirsagar/smart-downloads-organizer.git
+cd smart-downloads-organizer
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
+
+python -m unittest -v      # tests
+ruff check . && ruff format --check .   # lint and formatting
 ```
 
-The tests run against temporary folders and mock the Gemini call, so they need no API key.
-GitHub Actions runs them on Python 3.10, 3.12 and 3.13 for every push.
+The tests run against temporary folders and mock Gemini and the Trash, so they need no API key
+and never touch your real files. GitHub Actions runs lint, the tests on Python 3.10, 3.12 and 3.13,
+and a smoke test of the installed command on every push.
 
 ## Project structure
 
 ```text
 .
-├── organizer.py              # the CLI: scan -> plan -> move / undo
-├── tests/test_organizer.py   # unit tests (no network)
-├── requirements.txt
+├── organizer.py              # the CLI: scan -> plan -> move / undo / report / trash
+├── config.example.toml       # sample custom rules
+├── pyproject.toml            # package metadata, `downloads-organizer` command, ruff settings
+├── tests/test_organizer.py   # unit tests (no network, no real Trash)
 └── .github/workflows/tests.yml
 ```
 

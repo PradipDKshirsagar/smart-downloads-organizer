@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "smart-downloads-organizer"
+version = "0.3.0"
+description = "Safely sort a messy Downloads folder: rules first, Gemini only for the leftovers, undo for everything."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Pradip Kshirsagar" }]
+requires-python = ">=3.9"
+dependencies = [
+    "google-genai>=1.47,<2",
+    "pydantic>=2,<3",
+    "Send2Trash>=1.8",
+    "tomli>=2; python_version < '3.11'",
+]
+keywords = ["downloads", "organizer", "cli", "files", "gemini"]
+classifiers = [
+    "Environment :: Console",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Utilities",
+]
+
+[project.optional-dependencies]
+dev = ["ruff>=0.6"]
+
+[project.scripts]
+downloads-organizer = "organizer:main"
+
+[project.urls]
+Homepage = "https://github.com/PradipDKshirsagar/smart-downloads-organizer"
+Issues = "https://github.com/PradipDKshirsagar/smart-downloads-organizer/issues"
+
+[tool.setuptools]
+py-modules = ["organizer"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py39"
+extend-exclude = [".venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

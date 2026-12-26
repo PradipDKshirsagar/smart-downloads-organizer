@@ -26,20 +26,30 @@ def run(args):
     return out.getvalue()
 
 
-class OrganizerTest(unittest.TestCase):
+class TempFolderTest(unittest.TestCase):
+    """Each test gets its own folder; logs and config never touch the real home folder."""
+
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
         self.root = Path(self._tmp.name)
         self.target = self.root / "downloads"
         self.target.mkdir()
-        log_patch = mock.patch.object(organizer, "LOG_DIR", self.root / "logs")
-        log_patch.start()
-        self.addCleanup(log_patch.stop)
-        self.addCleanup(self._tmp.cleanup)
+        for name, value in [("LOG_DIR", self.root / "logs"), ("CONFIG_FILE", self.root / "no-config.toml")]:
+            patch = mock.patch.object(organizer, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
 
     def files(self):
         return sorted(str(p.relative_to(self.target)) for p in self.target.rglob("*") if p.is_file())
 
+    def write(self, name, content):
+        path = self.target / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+
+
+class OrganizerTest(TempFolderTest):
     def test_dry_run_moves_nothing(self):
         make_files(self.target, ["a.pdf", "b.png"])
         output = run([str(self.target), "--no-ai"])
@@ -104,8 +114,9 @@ class OrganizerTest(unittest.TestCase):
     def test_undo_still_reads_old_json_array_logs(self):
         make_files(self.target, ["Documents/a.pdf"])
         old_log = self.root / "old.json"
-        old_log.write_text(json.dumps([{"from": str(self.target / "a.pdf"),
-                                        "to": str(self.target / "Documents/a.pdf")}]))
+        old_log.write_text(
+            json.dumps([{"from": str(self.target / "a.pdf"), "to": str(self.target / "Documents/a.pdf")}])
+        )
         run(["--undo", str(old_log)])
         self.assertEqual(self.files(), ["a.pdf"])
 
@@ -165,11 +176,6 @@ class OrganizerTest(unittest.TestCase):
 
     # --- duplicates ---
 
-    def write(self, name, content):
-        path = self.target / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(content)
-
     def test_exact_copies_go_to_duplicates_and_the_original_is_kept(self):
         self.write("report (1).pdf", b"same bytes")
         self.write("report.pdf", b"same bytes")
@@ -219,7 +225,8 @@ class OrganizerTest(unittest.TestCase):
         self.write("notes (1)", b"same")
         with mock.patch.object(organizer, "classify_with_ai", return_value={}) as ai:
             run([str(self.target), "--apply"])
-        ai.assert_called_once_with(["notes"])
+        ai.assert_called_once()
+        self.assertEqual(ai.call_args.args[0], ["notes"])
         self.assertEqual(self.files(), ["Duplicates/notes (1)", "Other/notes"])
 
     # --- report ---
@@ -271,29 +278,35 @@ class OrganizerTest(unittest.TestCase):
     # --- subfolders ---
 
     def test_smart_subfolders(self):
-        make_files(self.target, [
-            "Screenshot 2026-12-26 at 10.00.00.png",
-            "IMG_1234.HEIC",
-            "logo.png",
-            "Screen Recording 2026-12-26.mov",
-            "meeting.webm",
-            "trailer.mp4",
-            "Invoice_March.pdf",
-            "bank-statement-nov.pdf",
-            "notes.pdf",
-        ])
+        make_files(
+            self.target,
+            [
+                "Screenshot 2026-12-26 at 10.00.00.png",
+                "IMG_1234.HEIC",
+                "logo.png",
+                "Screen Recording 2026-12-26.mov",
+                "meeting.webm",
+                "trailer.mp4",
+                "Invoice_March.pdf",
+                "bank-statement-nov.pdf",
+                "notes.pdf",
+            ],
+        )
         run([str(self.target), "--no-ai", "--apply"])
-        self.assertEqual(self.files(), [
-            "Documents/Invoices & Receipts/Invoice_March.pdf",
-            "Documents/Statements/bank-statement-nov.pdf",
-            "Documents/notes.pdf",
-            "Images/Photos/IMG_1234.HEIC",
-            "Images/Screenshots/Screenshot 2026-12-26 at 10.00.00.png",
-            "Images/logo.png",
-            "Videos/Recordings/Screen Recording 2026-12-26.mov",
-            "Videos/Recordings/meeting.webm",
-            "Videos/trailer.mp4",
-        ])
+        self.assertEqual(
+            self.files(),
+            [
+                "Documents/Invoices & Receipts/Invoice_March.pdf",
+                "Documents/Statements/bank-statement-nov.pdf",
+                "Documents/notes.pdf",
+                "Images/Photos/IMG_1234.HEIC",
+                "Images/Screenshots/Screenshot 2026-12-26 at 10.00.00.png",
+                "Images/logo.png",
+                "Videos/Recordings/Screen Recording 2026-12-26.mov",
+                "Videos/Recordings/meeting.webm",
+                "Videos/trailer.mp4",
+            ],
+        )
 
     def test_flat_flag_skips_subfolders(self):
         make_files(self.target, ["Screenshot 1.png", "invoice.pdf"])
@@ -336,7 +349,7 @@ class OrganizerTest(unittest.TestCase):
         run([str(self.target), "--no-ai", "--apply"])
         (log_file,) = (self.root / "logs").glob("moves-*.jsonl")
 
-        (self.target / "Documents/a.pdf").unlink()      # moved file deleted by the user
+        (self.target / "Documents/a.pdf").unlink()  # moved file deleted by the user
         (self.target / "b.png").write_text("new file")  # new file in the original spot
 
         output = run(["--undo", str(log_file)])
@@ -371,12 +384,16 @@ class ClassifyWithAiTest(unittest.TestCase):
         return client
 
     def test_rejects_unknown_filenames_and_folders(self):
-        client = self.fake_client([[
-            ("itinerary", "Documents"),          # valid
-            ("notes", "../../etc"),              # path-like folder -> rejected
-            ("notes2", "SecretStuff"),           # folder not in the allowed list -> rejected
-            ("invented.txt", "Documents"),       # filename it was never given -> rejected
-        ]])
+        client = self.fake_client(
+            [
+                [
+                    ("itinerary", "Documents"),  # valid
+                    ("notes", "../../etc"),  # path-like folder -> rejected
+                    ("notes2", "SecretStuff"),  # folder not in the allowed list -> rejected
+                    ("invented.txt", "Documents"),  # filename it was never given -> rejected
+                ]
+            ]
+        )
         with mock.patch("google.genai.Client", return_value=client):
             result = organizer.classify_with_ai(["itinerary", "notes", "notes2"])
         self.assertEqual(result, {"itinerary": "Documents"})
@@ -396,6 +413,164 @@ class ClassifyWithAiTest(unittest.TestCase):
         client.models.generate_content.return_value = mock.Mock(parsed=None)
         with mock.patch("google.genai.Client", return_value=client):
             self.assertEqual(organizer.classify_with_ai(["x"]), {})
+
+    def test_custom_folders_are_offered_and_enforced(self):
+        client = self.fake_client([[("song", "Music"), ("clip", "Documents")]])
+        with mock.patch("google.genai.Client", return_value=client):
+            result = organizer.classify_with_ai(["song", "clip"], ["Music", "Other"])
+        self.assertEqual(result, {"song": "Music"})
+        self.assertIn("Music, Other", client.models.generate_content.call_args.kwargs["contents"])
+
+
+class TrashDuplicatesTest(TempFolderTest):
+    def setUp(self):
+        super().setUp()
+        trash_patch = mock.patch("send2trash.send2trash", side_effect=lambda p: os.remove(p))
+        self.trash = trash_patch.start()
+        self.addCleanup(trash_patch.stop)
+
+    def trashed(self):
+        target = self.target.resolve()  # macOS: /var -> /private/var
+        return sorted(str(Path(c.args[0]).relative_to(target)) for c in self.trash.call_args_list)
+
+    def test_asks_first_and_does_nothing_without_yes(self):
+        self.write("a.pdf", b"same")
+        self.write("a (1).pdf", b"same")
+        with mock.patch("builtins.input", return_value="n") as ask:
+            output = run([str(self.target), "--trash-duplicates"])
+        ask.assert_called_once()
+        self.assertIn("Move 1 file(s), 4 B to the Trash?", ask.call_args.args[0])
+        self.assertIn("Nothing moved", output)
+        self.trash.assert_not_called()
+
+    def test_trashes_the_copy_and_keeps_the_original(self):
+        self.write("a.pdf", b"same")
+        self.write("a (1).pdf", b"same")
+        with mock.patch("builtins.input", return_value="y"):
+            output = run([str(self.target), "--trash-duplicates"])
+        self.assertEqual(self.trashed(), ["a (1).pdf"])
+        self.assertEqual(self.files(), ["a.pdf"])
+        self.assertIn("Put Back", output)
+
+    def test_keeps_the_sorted_copy_over_the_one_in_duplicates(self):
+        self.write("Duplicates/invoice.pdf", b"same")  # put there by an earlier run
+        self.write("Documents/invoice (1).pdf", b"same")  # worse name, but it's the filed one
+        run([str(self.target), "--trash-duplicates", "--yes"])
+        self.assertEqual(self.trashed(), ["Duplicates/invoice.pdf"])
+
+    def test_keeps_one_of_three_copies(self):
+        for name in ["x.png", "x (1).png", "x copy.png"]:
+            self.write(name, b"pixels")
+        run([str(self.target), "--trash-duplicates", "--yes"])
+        self.assertEqual(self.files(), ["x.png"])
+
+    def test_skips_a_copy_whose_original_changed_after_listing(self):
+        self.write("a.pdf", b"same")
+        self.write("a (1).pdf", b"same")
+
+        def edit_original(prompt):
+            (self.target / "a.pdf").write_bytes(b"edited!")
+            organizer._hash_cache.clear()
+            return "y"
+
+        with mock.patch("builtins.input", side_effect=edit_original):
+            output = run([str(self.target), "--trash-duplicates"])
+        self.assertIn("its original changed, keeping it", output)
+        self.trash.assert_not_called()
+
+    def test_no_duplicates(self):
+        self.write("a.pdf", b"one")
+        self.write("b.pdf", b"two")
+        output = run([str(self.target), "--trash-duplicates", "--yes"])
+        self.assertIn("No duplicates found", output)
+
+    def test_trash_error_is_reported_and_others_continue(self):
+        for name in ["a.pdf", "a (1).pdf", "b.png", "b (1).png"]:
+            self.write(name, name[0].encode() * 3)
+
+        def flaky_trash(path):
+            if "a (1)" in path:
+                raise OSError("locked")
+            os.remove(path)
+
+        self.trash.side_effect = flaky_trash
+        output = run([str(self.target), "--trash-duplicates", "--yes"])
+        self.assertIn("[ERROR] a (1).pdf: locked", output)
+        self.assertIn("Moved 1 file(s) to the Trash. 1 skipped.", output)
+
+
+class ConfigTest(TempFolderTest):
+    def config(self, text):
+        path = self.root / "rules.toml"
+        path.write_text(text)
+        return path
+
+    def test_adds_a_category_and_takes_its_extensions_from_the_defaults(self):
+        cfg = self.config('[categories]\nData = ["csv", "parquet"]\n')
+        make_files(self.target, ["sales.csv", "big.parquet", "budget.xlsx"])
+        run([str(self.target), "--no-ai", "--apply", "--config", str(cfg)])
+        self.assertEqual(self.files(), ["Data/big.parquet", "Data/sales.csv", "Spreadsheets/budget.xlsx"])
+
+    def test_replaces_subfolder_rules(self):
+        cfg = self.config('[[subfolders]]\ncategory = "Documents"\npattern = "^cv|resume"\nfolder = "Career"\n')
+        make_files(self.target, ["Resume_2026.pdf", "invoice.pdf", "Screenshot 1.png"])
+        run([str(self.target), "--no-ai", "--apply", "--config", str(cfg)])
+        self.assertEqual(
+            self.files(),
+            ["Documents/Career/Resume_2026.pdf", "Documents/invoice.pdf", "Images/Screenshot 1.png"],
+        )
+
+    def test_default_config_file_is_used_when_present(self):
+        default = self.root / "home-config.toml"
+        default.write_text('[categories]\nBooks = ["epub"]\n')
+        make_files(self.target, ["novel.epub"])
+        with mock.patch.object(organizer, "CONFIG_FILE", default):
+            run([str(self.target), "--no-ai", "--apply"])
+        self.assertEqual(self.files(), ["Books/novel.epub"])
+
+    def test_custom_categories_are_offered_to_ai(self):
+        cfg = self.config('[categories]\nBooks = ["epub"]\n')
+        make_files(self.target, ["mystery"])
+        with mock.patch.object(organizer, "classify_with_ai", return_value={"mystery": "Books"}) as ai:
+            run([str(self.target), "--apply", "--config", str(cfg)])
+        self.assertIn("Books", ai.call_args.args[1])
+        self.assertEqual(self.files(), ["Books/mystery"])
+
+    def test_report_uses_custom_categories(self):
+        cfg = self.config('[categories]\nBooks = ["epub"]\n')
+        self.write("novel.epub", b"book")
+        output = run([str(self.target), "--report", "--config", str(cfg)])
+        self.assertIn("Books", output.split("Space by file type ---")[1])
+
+    def test_invalid_configs_exit_with_a_clear_message(self):
+        cases = {
+            "not toml at all [": "can't read",
+            "[folders]\n": "unknown section",
+            '[categories]\n"../escape" = ["pdf"]\n': "not a valid folder name",
+            '[categories]\nDuplicates = ["pdf"]\n': "not a valid folder name",
+            '[categories]\nDocs = "pdf"\n': "must be a list of extensions",
+            '[[subfolders]]\ncategory = "Images"\npattern = "["\nfolder = "X"\n': "bad pattern",
+            '[[subfolders]]\ncategory = "Nope"\npattern = "x"\nfolder = "X"\n': "unknown category",
+            '[[subfolders]]\ncategory = "Images"\npattern = "x"\nfolder = "a/b"\n': "not a valid folder name",
+            '[[subfolders]]\ncategory = "Images"\npattern = "x"\n': "needs exactly",
+        }
+        make_files(self.target, ["a.pdf"])
+        for text, message in cases.items():
+            with self.subTest(text=text):
+                with self.assertRaises(SystemExit) as ctx:
+                    run([str(self.target), "--no-ai", "--config", str(self.config(text))])
+                self.assertIn(message, str(ctx.exception.code))
+        self.assertEqual(self.files(), ["a.pdf"])
+
+    def test_missing_explicit_config_is_an_error(self):
+        with self.assertRaises(SystemExit) as ctx:
+            run([str(self.target), "--config", str(self.root / "missing.toml")])
+        self.assertIn("can't read", str(ctx.exception.code))
+
+    def test_example_config_in_repo_is_valid(self):
+        example = Path(organizer.__file__).parent / "config.example.toml"
+        rules = organizer.load_config(example)
+        self.assertIn("Images", rules.categories)
 
 
 if __name__ == "__main__":
