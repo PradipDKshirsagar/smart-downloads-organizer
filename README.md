@@ -64,6 +64,9 @@ Dry run only. Re-run with --apply to move files.
 - **Constrained AI:** Gemini returns structured JSON and can only choose one of the existing
   folders. Anything else is ignored.
 - **Fails safe:** no API key, no network or quota exhausted? Unknown files go to `Other`.
+- **Sorts new downloads automatically:** `--watch` keeps running and sorts each file a few seconds
+  after it finishes downloading. Unfinished `.crdownload` / `.part` files are ignored, and files
+  that were already there are never touched. On macOS, `--install-watcher` starts it at every login.
 - **Your own rules:** add categories, move extensions or define subfolder rules in a TOML
   config file. No code changes needed.
 
@@ -181,6 +184,7 @@ too with `rm -rf ~/.downloads-organizer`.
 ```bash
 downloads-organizer [FOLDER] [--apply] [--no-ai] [--flat] [--keep-duplicates]
                     [--report [N]] [--trash-duplicates [--yes]] [--config FILE] [--undo LOG]
+                    [--watch [--settle SECONDS]] [--install-watcher] [--uninstall-watcher]
 ```
 
 | Command | What it does |
@@ -195,16 +199,45 @@ downloads-organizer [FOLDER] [--apply] [--no-ai] [--flat] [--keep-duplicates]
 | `downloads-organizer --trash-duplicates` | List exact copies, ask, then move them to the Trash (`--yes` skips the question) |
 | `downloads-organizer --config rules.toml` | Use custom rules |
 | `downloads-organizer --undo ~/.downloads-organizer/logs/moves-….jsonl` | Revert a previous run |
+| `downloads-organizer --watch --apply` | Keep running; sort each new download once it's finished |
+| `downloads-organizer --install-watcher` | macOS: run `--watch --apply --no-ai` in the background from every login |
+| `downloads-organizer --uninstall-watcher` | macOS: stop and remove the background watcher |
 | `downloads-organizer --version` | Show the installed version |
 
 Undo logs are kept in `~/.downloads-organizer/logs/`. Each run prints the exact `--undo` command.
+
+### Sort new downloads automatically
+
+```bash
+downloads-organizer --watch            # preview: report what it would do with each new download
+downloads-organizer --watch --apply    # move them; Ctrl+C to stop
+```
+
+- A new file is sorted once nothing has written to it for 5 seconds (`--settle 10` for 10).
+  Chrome (`.crdownload`) and Firefox (`.part`) rename the file when the download completes, and that
+  rename is what triggers sorting. Safari's `.download` packages are folders, so they're never touched.
+- Files that were in the folder before `--watch` started are left alone. Run once without
+  `--watch` first if you want them sorted too.
+- Each batch is sorted exactly like a normal run, with the same rules, duplicate check and its own
+  undo log.
+
+**Start it at login (macOS).** `downloads-organizer --install-watcher` asks first, then adds a
+LaunchAgent (`~/Library/LaunchAgents/com.smart-downloads-organizer.watcher.plist`) that runs
+`--watch --apply --no-ai` in the background and restarts it if it stops. Output goes to
+`~/.downloads-organizer/watcher.log`. `downloads-organizer --uninstall-watcher` stops and removes it.
+
+- The background watcher never calls Gemini: your API key isn't available to it, and it shouldn't be
+  written into a settings file. Unrecognised files go to `Other`.
+- If the log shows `Operation not permitted`, macOS is blocking access to Downloads. Allow it in
+  **System Settings → Privacy & Security → Files and Folders** (or Full Disk Access) for Python.
+- Pass `--config FILE` together with `--install-watcher` to use custom rules in the background.
 
 ## Privacy
 
 - Only **filenames** of files with an unknown extension are sent to Gemini.
   File contents are never uploaded; they are read locally only to spot duplicates.
 - Files with a known extension (including spreadsheets and documents) never leave your machine.
-- Use `--no-ai` to keep everything fully offline.
+- Use `--no-ai` to keep everything fully offline. The background watcher always runs this way.
 
 ## Development
 
@@ -235,6 +268,8 @@ and a smoke test of the installed command on every push.
 │   ├── mover.py        # move files, undo log, undo
 │   ├── report.py       # read-only space report
 │   ├── cleanup.py      # move duplicates to the Trash
+│   ├── watcher.py      # --watch: sort new downloads once they finish
+│   ├── launchagent.py  # --install-watcher: start the watcher at login (macOS)
 │   ├── cli.py          # the downloads-organizer command
 │   └── paths.py        # where logs and config live
 ├── tests/test_organizer.py   # unit tests (no network, no real Trash)

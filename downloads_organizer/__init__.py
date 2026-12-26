@@ -9,6 +9,8 @@ Modules, in the order a run uses them:
   mover       move files, undo log, undo
   report      read-only space report
   cleanup     move duplicates to the Trash
+  watcher     --watch: sort new downloads once they finish
+  launchagent start the watcher at login (macOS)
   cli         the downloads-organizer command
 """
 

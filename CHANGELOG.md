@@ -5,6 +5,13 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- `--watch`: keep running and sort each new download a few seconds after it finishes (`--settle`
+  to change the wait). Unfinished `.crdownload` / `.part` files are ignored, files that were already
+  there are never touched, and each batch gets its own undo log. Without `--apply` it only reports.
+- `--install-watcher` / `--uninstall-watcher` (macOS): run `--watch --apply --no-ai` in the
+  background from every login, using a LaunchAgent, with output in `~/.downloads-organizer/watcher.log`.
+
 ### Documentation
 - README explains how to install pipx, update with `pipx reinstall` and remove with `pipx uninstall`,
   and lists `--version`.

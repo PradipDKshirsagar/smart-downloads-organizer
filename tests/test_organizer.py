@@ -1,14 +1,18 @@
 import json
 import os
+import plistlib
 import shutil
+import sys
 import tempfile
+import threading
+import time
 import unittest
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
 from unittest import mock
 
-from downloads_organizer import ai, cli, duplicates, mover, paths, rules
+from downloads_organizer import ai, cli, duplicates, launchagent, mover, paths, rules, watcher
 
 
 def make_files(root: Path, names):
@@ -35,7 +39,12 @@ class TempFolderTest(unittest.TestCase):
         self.root = Path(self._tmp.name)
         self.target = self.root / "downloads"
         self.target.mkdir()
-        for name, value in [("LOG_DIR", self.root / "logs"), ("CONFIG_FILE", self.root / "no-config.toml")]:
+        for name, value in [
+            ("LOG_DIR", self.root / "logs"),
+            ("CONFIG_FILE", self.root / "no-config.toml"),
+            ("WATCH_LOG", self.root / "watcher.log"),
+            ("LAUNCH_AGENTS_DIR", self.root / "LaunchAgents"),
+        ]:
             patch = mock.patch.object(paths, name, value)
             patch.start()
             self.addCleanup(patch.stop)
@@ -572,6 +581,261 @@ class ConfigTest(TempFolderTest):
         loaded = rules.load_config(example)
         self.assertIn("Images", loaded.categories)
         self.assertIn("Books", loaded.categories)
+
+
+class FakeClock:
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self):
+        return self.now
+
+
+class WatcherTimingTest(TempFolderTest):
+    """The rules for when a new file is ready, tested with a fake clock (no real waiting)."""
+
+    def setUp(self):
+        super().setUp()
+        self.target = self.target.resolve()
+        self.clock = FakeClock()
+        self.batches = []
+        self.w = watcher.Watcher(self.target, self.batches.append, settle=5, clock=self.clock)
+
+    def new_file(self, name, content=b"x"):
+        path = self.target / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+        self.w.notify(path)
+        return path
+
+    def test_file_is_sorted_only_after_it_has_been_quiet(self):
+        self.new_file("a.pdf")
+        self.clock.now += 4.9
+        self.w.tick()
+        self.assertEqual(self.batches, [])
+        self.clock.now += 0.2
+        self.w.tick()
+        self.assertEqual(self.batches, [[self.target / "a.pdf"]])
+
+    def test_every_write_restarts_the_wait(self):
+        self.new_file("big.mov")
+        for _ in range(3):  # still downloading: a write every 3 seconds
+            self.clock.now += 3
+            self.new_file("big.mov")
+            self.w.tick()
+        self.assertEqual(self.batches, [])
+        self.clock.now += 5
+        self.w.tick()
+        self.assertEqual(self.batches, [[self.target / "big.mov"]])
+
+    def test_files_that_finish_together_are_one_batch(self):
+        self.new_file("a.pdf")
+        self.new_file("b.png")
+        self.clock.now += 5
+        self.w.tick()
+        self.assertEqual(self.batches, [[self.target / "a.pdf", self.target / "b.png"]])
+
+    def test_partial_downloads_hidden_files_and_subfolders_are_ignored(self):
+        for name in ["movie.mp4.crdownload", "song.mp3.part", ".DS_Store", "Documents/sorted.pdf"]:
+            self.new_file(name)
+        self.clock.now += 60
+        self.w.tick()
+        self.assertEqual(self.batches, [])
+        self.assertEqual(self.w.waiting, 0)
+
+    def test_a_file_removed_before_it_settles_is_skipped(self):
+        path = self.new_file("temp.pdf")
+        path.unlink()
+        self.clock.now += 5
+        self.w.tick()
+        self.assertEqual(self.batches, [])
+
+    def test_files_that_were_already_there_are_never_touched(self):
+        old = self.target / "old.pdf"
+        old.write_bytes(b"old")
+        self.w = watcher.Watcher(self.target, self.batches.append, settle=5, clock=self.clock, existing={old})
+        self.w.notify(old)  # a late or unrelated event for a file that was already there
+        self.clock.now += 60
+        self.w.tick()
+        self.assertEqual(self.batches, [])
+
+    def test_a_new_file_reusing_an_old_name_is_sorted(self):
+        old = self.target / "report.pdf"
+        old.write_bytes(b"old")
+        self.w = watcher.Watcher(self.target, self.batches.append, settle=5, clock=self.clock, existing={old})
+        old.unlink()
+        self.w.forget(old)
+        self.new_file("report.pdf", b"downloaded again")
+        self.clock.now += 5
+        self.w.tick()
+        self.assertEqual(self.batches, [[old]])
+
+    def test_a_file_is_only_handed_over_once(self):
+        self.new_file("a.pdf")
+        self.clock.now += 5
+        self.w.tick()
+        self.w.tick()
+        self.assertEqual(len(self.batches), 1)
+
+
+@unittest.skipUnless(sys.platform in ("darwin", "linux"), "file events are tested on macOS and Linux")
+class WatchEndToEndTest(TempFolderTest):
+    """The real watcher, with real file events, on a temporary folder."""
+
+    def start(self, apply=True):
+        self.target = self.target.resolve()
+        self.stop = threading.Event()
+
+        def sort_files(files):
+            plan = cli.plan_moves(files, use_ai=False, target=self.target)
+            cli.execute(self.target, plan, apply=apply)
+
+        self.output = StringIO()
+
+        def run_watch():
+            with redirect_stdout(self.output):
+                watcher.watch(self.target, sort_files, settle=0.3, stop=self.stop, poll=0.05)
+
+        self.thread = threading.Thread(target=run_watch, daemon=True)
+        self.thread.start()
+        self.addCleanup(self.thread.join, 5)
+        self.addCleanup(self.stop.set)
+        time.sleep(0.5)  # let the observer start
+
+    def wait_for(self, condition, timeout=10):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if condition():
+                return True
+            time.sleep(0.05)
+        return False
+
+    def test_a_finished_download_is_sorted_and_existing_files_are_left_alone(self):
+        self.write("already-here.pdf", b"old")
+        self.start()
+        partial = self.target / "report.pdf.crdownload"
+        partial.write_bytes(b"downloading")
+        time.sleep(0.8)
+        self.assertTrue(partial.exists(), "a download in progress must not be touched")
+
+        partial.rename(self.target / "report.pdf")
+        self.assertTrue(self.wait_for(lambda: (self.target / "Documents/report.pdf").exists()))
+        self.assertTrue((self.target / "already-here.pdf").exists())
+        self.assertEqual(len(list((self.root / "logs").glob("moves-*.jsonl"))), 1)
+
+    def test_preview_mode_moves_nothing(self):
+        self.start(apply=False)
+        (self.target / "notes.txt").write_bytes(b"hi")
+        self.assertTrue(self.wait_for(lambda: "[DRY RUN] 'notes.txt'" in self.output.getvalue()))
+        self.assertTrue((self.target / "notes.txt").exists())
+
+    def test_stop_ends_the_watcher(self):
+        self.start()
+        self.stop.set()
+        self.thread.join(5)
+        self.assertFalse(self.thread.is_alive())
+        self.assertIn("Stopped watching.", self.output.getvalue())
+
+
+class WatchCliTest(TempFolderTest):
+    def test_watch_uses_your_options_and_sorts_only_the_new_files(self):
+        self.write("old.pdf", b"already here")
+        self.write("new.png", b"new download")
+        with mock.patch.object(watcher, "watch") as fake_watch:
+            output = run([str(self.target), "--watch", "--apply", "--no-ai", "--settle", "2"])
+        target, sort_files = fake_watch.call_args.args
+        self.assertEqual(fake_watch.call_args.kwargs["settle"], 2.0)
+        self.assertNotIn("Preview mode", output)
+
+        with redirect_stdout(StringIO()):
+            sort_files([target / "new.png"])  # what the watcher calls when a download finishes
+        self.assertEqual(self.files(), ["Images/new.png", "old.pdf"])
+
+    def test_watch_without_apply_says_it_is_a_preview(self):
+        with mock.patch.object(watcher, "watch"):
+            output = run([str(self.target), "--watch"])
+        self.assertIn("Preview mode", output)
+
+    def test_watch_cannot_be_combined_with_other_modes(self):
+        for other in (["--report"], ["--trash-duplicates"], ["--install-watcher"], ["--undo", "x.jsonl"]):
+            with self.subTest(other=other), redirect_stdout(StringIO()), mock.patch("sys.stderr", StringIO()):
+                with self.assertRaises(SystemExit):
+                    cli.main([str(self.target), "--watch", *other])
+
+    def test_settle_must_be_positive(self):
+        with mock.patch("sys.stderr", StringIO()), self.assertRaises(SystemExit):
+            cli.main([str(self.target), "--watch", "--settle", "0"])
+
+
+@mock.patch.object(launchagent.sys, "platform", "darwin")
+class LaunchAgentTest(TempFolderTest):
+    def setUp(self):
+        super().setUp()
+        patch = mock.patch.object(
+            launchagent.subprocess, "run", return_value=mock.Mock(returncode=0, stdout="", stderr="")
+        )
+        self.launchctl = patch.start()
+        self.addCleanup(patch.stop)
+
+    def plist(self):
+        with launchagent.plist_path().open("rb") as f:
+            return plistlib.load(f)
+
+    def launchctl_calls(self):
+        return [c.args[0][1] for c in self.launchctl.call_args_list]
+
+    def test_install_writes_a_login_item_that_watches_this_folder(self):
+        with mock.patch("builtins.input", return_value="y"):
+            output = run([str(self.target), "--install-watcher"])
+        data = self.plist()
+        args = data["ProgramArguments"]
+        self.assertEqual(args[:3], [sys.executable, "-m", "downloads_organizer"])
+        self.assertIn(str(self.target.resolve()), args)
+        for flag in ("--watch", "--apply", "--no-ai"):
+            self.assertIn(flag, args)
+        self.assertTrue(data["RunAtLoad"])
+        self.assertTrue(data["KeepAlive"])
+        self.assertEqual(data["StandardOutPath"], str(paths.WATCH_LOG))
+        self.assertEqual(data["EnvironmentVariables"], {"PYTHONUNBUFFERED": "1"})  # no API key in the file
+        self.assertEqual(self.launchctl_calls(), ["bootout", "bootstrap"])
+        self.assertIn("Installed and running", output)
+
+    def test_install_passes_your_config_file(self):
+        cfg = self.root / "rules.toml"
+        cfg.write_text('[categories]\nBooks = ["epub"]\n')
+        run([str(self.target), "--install-watcher", "--yes", "--config", str(cfg)])
+        args = self.plist()["ProgramArguments"]
+        self.assertEqual(args[args.index("--config") + 1], str(cfg.resolve()))
+
+    def test_install_asks_first(self):
+        with mock.patch("builtins.input", return_value="n"):
+            output = run([str(self.target), "--install-watcher"])
+        self.assertIn("Nothing installed", output)
+        self.assertFalse(launchagent.plist_path().exists())
+        self.launchctl.assert_not_called()
+
+    def test_install_reports_a_launchctl_failure(self):
+        self.launchctl.return_value = mock.Mock(returncode=5, stdout="", stderr="Bootstrap failed: 5")
+        with self.assertRaises(SystemExit) as ctx:
+            run([str(self.target), "--install-watcher", "--yes"])
+        self.assertIn("Bootstrap failed", str(ctx.exception.code))
+
+    def test_uninstall_stops_and_removes_it(self):
+        run([str(self.target), "--install-watcher", "--yes"])
+        self.launchctl.reset_mock()
+        output = run(["--uninstall-watcher"])
+        self.assertFalse(launchagent.plist_path().exists())
+        self.assertEqual(self.launchctl_calls(), ["bootout"])
+        self.assertIn("stopped and removed", output)
+
+    def test_uninstall_when_nothing_is_installed(self):
+        output = run(["--uninstall-watcher"])
+        self.assertIn("No watcher was installed", output)
+
+    def test_other_systems_get_a_clear_message(self):
+        with mock.patch.object(launchagent.sys, "platform", "linux"), self.assertRaises(SystemExit) as ctx:
+            run([str(self.target), "--install-watcher", "--yes"])
+        self.assertIn("only work on macOS", str(ctx.exception.code))
 
 
 if __name__ == "__main__":

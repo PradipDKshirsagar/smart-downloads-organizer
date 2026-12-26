@@ -15,6 +15,7 @@ dependencies = [
     "google-genai>=1.47,<2",
     "pydantic>=2,<3",
     "Send2Trash>=1.8",
+    "watchdog>=4",
     "tomli>=2; python_version < '3.11'",
 ]
 keywords = ["downloads", "organizer", "cli", "files", "gemini"]
