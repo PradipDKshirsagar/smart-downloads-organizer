@@ -9,6 +9,9 @@ A safe, fast command-line tool that tidies a messy Downloads folder into categor
 Most files are sorted instantly by extension. Only files the rules can't place are sent to
 **Google Gemini**, and only their *filenames*, never their contents.
 
+Want the AI to do more? Opt-in **agent mode** (`--agent`) lets Gemini plan the whole folder with
+tools, while code checks every move it proposes. See [Agent mode](#agent-mode).
+
 ```text
 $ downloads-organizer
 
@@ -288,12 +291,20 @@ LaunchAgent (`~/Library/LaunchAgents/com.smart-downloads-organizer.watcher.plist
 
 ## Privacy
 
-- Only **filenames** of files with an unknown extension are sent to Gemini.
-  File contents are never uploaded; they are read locally only to spot duplicates.
-- Files with a known extension (including spreadsheets and documents) never leave your machine.
+**Normal runs:**
+
+- Only the **filenames** of files with an unknown extension are sent to Gemini. Names of files with
+  a known extension (including spreadsheets and documents) never leave your machine.
 - Use `--no-ai` to keep everything fully offline. The background watcher always runs this way.
-- `--agent` is the exception: it sends the names, sizes and dates of *all* loose files, and your
-  folder names, so the agent can plan. It's never on unless you ask for it.
+
+**Agent mode (`--agent`), opt-in:**
+
+- Sends the names, sizes and dates of *all* loose files, and your folder names, so the agent can
+  plan. It's never on unless you ask for it, and it says so when it starts.
+
+**Always:**
+
+- File contents are never uploaded. They're read on your machine only to spot duplicates.
 
 ## Development
 
