@@ -56,7 +56,7 @@ class OrganizerTest(unittest.TestCase):
                 "Documents/report.pdf",
                 "Images/photo.JPEG",
                 "Spreadsheets/data.csv",
-                "Videos/clip.webm",
+                "Videos/Recordings/clip.webm",
             ],
         )
 
@@ -171,11 +171,24 @@ class OrganizerTest(unittest.TestCase):
         path.write_bytes(content)
 
     def test_exact_copies_go_to_duplicates_and_the_original_is_kept(self):
-        self.write("invoice (1).pdf", b"same bytes")
-        self.write("invoice.pdf", b"same bytes")
+        self.write("report (1).pdf", b"same bytes")
+        self.write("report.pdf", b"same bytes")
         self.write("other.pdf", b"different")
         run([str(self.target), "--no-ai", "--apply"])
-        self.assertEqual(self.files(), ["Documents/invoice.pdf", "Documents/other.pdf", "Duplicates/invoice (1).pdf"])
+        self.assertEqual(self.files(), ["Documents/other.pdf", "Documents/report.pdf", "Duplicates/report (1).pdf"])
+
+    def test_copy_of_a_sorted_file_with_a_different_name_is_a_duplicate(self):
+        self.write("Images/Photos/IMG_0001.jpg", b"photo bytes")
+        self.write("holiday.jpg", b"photo bytes")  # same photo, renamed, downloaded again
+        output = run([str(self.target), "--no-ai", "--apply"])
+        self.assertIn("'holiday.jpg' -> 'Duplicates/holiday.jpg'", output)
+        self.assertEqual(self.files(), ["Duplicates/holiday.jpg", "Images/Photos/IMG_0001.jpg"])
+
+    def test_files_already_in_duplicates_do_not_count_as_originals(self):
+        self.write("Duplicates/a.pdf", b"same")
+        self.write("a.pdf", b"same")
+        run([str(self.target), "--no-ai", "--apply"])
+        self.assertEqual(self.files(), ["Documents/a.pdf", "Duplicates/a.pdf"])
 
     def test_copy_of_an_already_organized_file_is_a_duplicate(self):
         self.write("Documents/a.pdf", b"same bytes")
@@ -230,6 +243,88 @@ class OrganizerTest(unittest.TestCase):
         self.assertIn("1 duplicate files, 300 B reclaimable", output)
         self.assertIn("photo (1).jpg  (same as photo.jpg)", output)
         self.assertEqual(self.files(), ["big.mp4", "photo (1).jpg", "photo.jpg", "small.pdf"])
+
+    def test_report_includes_files_inside_folders(self):
+        self.write("Videos/Recordings/demo.webm", b"v" * 4000)
+        self.write("Tax 2026/return.pdf", b"t" * 50)
+        self.write("Images/a.png", b"same")
+        self.write("Documents/old/a.png", b"same")
+        self.write(".hidden/secret.txt", b"skip me")
+        self.write("loose.txt", b"l")
+
+        output = run([str(self.target), "--report"])
+
+        self.assertIn("5 files", output)
+        self.assertIn("1 loose file(s) not sorted yet", output)
+        by_folder = output.split("Space by folder ---")[1].split("---")[0]
+        self.assertIn("Videos", by_folder.splitlines()[1])  # biggest folder first
+        self.assertIn("Tax 2026", by_folder)
+        self.assertIn("(top level)", by_folder)
+        largest = output.split("largest files ---")[1].split("---")[0]
+        self.assertIn("Videos/Recordings/demo.webm", largest)
+        duplicates = output.split("Duplicates ---")[1]
+        self.assertIn("1 duplicate files", duplicates)
+        self.assertIn("Images/a.png", duplicates)
+        self.assertIn("Documents/old/a.png", duplicates)
+        self.assertNotIn("secret.txt", output)
+
+    # --- subfolders ---
+
+    def test_smart_subfolders(self):
+        make_files(self.target, [
+            "Screenshot 2026-12-26 at 10.00.00.png",
+            "IMG_1234.HEIC",
+            "logo.png",
+            "Screen Recording 2026-12-26.mov",
+            "meeting.webm",
+            "trailer.mp4",
+            "Invoice_March.pdf",
+            "bank-statement-nov.pdf",
+            "notes.pdf",
+        ])
+        run([str(self.target), "--no-ai", "--apply"])
+        self.assertEqual(self.files(), [
+            "Documents/Invoices & Receipts/Invoice_March.pdf",
+            "Documents/Statements/bank-statement-nov.pdf",
+            "Documents/notes.pdf",
+            "Images/Photos/IMG_1234.HEIC",
+            "Images/Screenshots/Screenshot 2026-12-26 at 10.00.00.png",
+            "Images/logo.png",
+            "Videos/Recordings/Screen Recording 2026-12-26.mov",
+            "Videos/Recordings/meeting.webm",
+            "Videos/trailer.mp4",
+        ])
+
+    def test_flat_flag_skips_subfolders(self):
+        make_files(self.target, ["Screenshot 1.png", "invoice.pdf"])
+        run([str(self.target), "--no-ai", "--apply", "--flat"])
+        self.assertEqual(self.files(), ["Documents/invoice.pdf", "Images/Screenshot 1.png"])
+
+    def test_file_blocking_a_subfolder_is_reported(self):
+        make_files(self.target, ["Images/Screenshots", "Screenshot 1.png"])  # a *file* called Screenshots
+        output = run([str(self.target), "--no-ai", "--apply"])
+        self.assertIn("a file named 'Screenshots' is in the way of the 'Images/Screenshots' folder", output)
+        self.assertEqual(self.files(), ["Images/Screenshots", "Screenshot 1.png"])
+
+    # --- undo cleanup ---
+
+    def test_undo_removes_folders_it_emptied(self):
+        make_files(self.target, ["Screenshot 1.png", "a.pdf"])
+        run([str(self.target), "--no-ai", "--apply"])
+        (self.target / "Images/Screenshots/.DS_Store").write_text("finder")  # Finder adds these
+        (log_file,) = (self.root / "logs").glob("moves-*.jsonl")
+
+        output = run(["--undo", str(log_file)])
+
+        self.assertIn("[CLEANED]", output)
+        self.assertEqual(sorted(p.name for p in self.target.iterdir()), ["Screenshot 1.png", "a.pdf"])
+
+    def test_undo_keeps_folders_that_still_have_files(self):
+        make_files(self.target, ["Documents/keep-me.pdf", "a.pdf"])
+        run([str(self.target), "--no-ai", "--apply"])
+        (log_file,) = (self.root / "logs").glob("moves-*.jsonl")
+        run(["--undo", str(log_file)])
+        self.assertEqual(self.files(), ["Documents/keep-me.pdf", "a.pdf"])
 
     def test_repeated_collisions_keep_counting(self):
         make_files(self.target, ["Documents/a.pdf", "Documents/a (1).pdf", "a.pdf"])

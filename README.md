@@ -39,11 +39,16 @@ Dry run only. Re-run with --apply to move files.
 - **Dry run by default:** nothing moves until you pass `--apply`.
 - **Undo, even after a crash:** every move is written to the undo log the moment it happens,
   so `--undo` works even if a run is interrupted halfway (Ctrl+C, a full disk, a laptop going to sleep).
-- **Duplicate detection:** exact copies (`invoice.pdf` and `invoice (1).pdf` with the same contents)
-  go to `Duplicates/` so you can review and delete them. Only files of equal size are compared,
+  Undo also removes the folders it emptied.
+- **Smart subfolders:** filename rules split the big buckets further, for example
+  `Images/Screenshots`, `Images/Photos`, `Videos/Recordings`, `Documents/Invoices & Receipts`.
+  Use `--flat` to turn this off.
+- **Duplicate detection:** exact copies go to `Duplicates/` so you can review and delete them.
+  That includes copies of each other (`invoice.pdf` and `invoice (1).pdf`) and copies of anything
+  already sorted, even under a different name. Only files of equal size are compared,
   so large unique videos are never read.
-- **Space report:** `--report` shows which categories, files and duplicates take up the most space,
-  and the oldest files, without moving anything.
+- **Space report:** `--report` covers the whole folder, including subfolders, and shows space by
+  file type and by folder, the largest and oldest files, and duplicates, without moving anything.
 - **Never overwrites:** a name clash with a *different* file becomes `report (1).pdf`.
 - **Keeps going on errors:** a file that can't be moved (permissions, a file in the way of a folder)
   is reported and skipped; the rest of the run continues.
@@ -86,7 +91,18 @@ flowchart LR
 | Code | sql, json, sh, py, js, ts, rb, html, css, xml, yml, yaml, har |
 | Subtitles | vtt, srt |
 
-To add a category or an extension, edit `CATEGORIES` at the top of `organizer.py`.
+Inside a category, the first matching filename rule picks a subfolder:
+
+| Subfolder | Matches |
+|---|---|
+| `Images/Screenshots` | names starting with `Screenshot`, `Screen Shot`, `CleanShot` |
+| `Images/Photos` | camera names like `IMG_1234`, `DSC0001`, `PXL_…` |
+| `Videos/Recordings` | `Screen Recording…`, `Loom…`, `Kapture…`, and all `.webm` files |
+| `Documents/Invoices & Receipts` | names containing `invoice`, `receipt` or `bill` |
+| `Documents/Statements` | names containing `statement` |
+
+To add a category, an extension or a subfolder rule, edit `CATEGORIES` or `SUBFOLDER_RULES`
+at the top of `organizer.py`.
 
 ## Getting started
 
@@ -121,7 +137,7 @@ python organizer.py --apply        # move for real
 ## Usage
 
 ```bash
-python organizer.py [FOLDER] [--apply] [--no-ai] [--keep-duplicates] [--report [N]] [--undo LOG]
+python organizer.py [FOLDER] [--apply] [--no-ai] [--flat] [--keep-duplicates] [--report [N]] [--undo LOG]
 ```
 
 | Command | What it does |
@@ -129,6 +145,7 @@ python organizer.py [FOLDER] [--apply] [--no-ai] [--keep-duplicates] [--report [
 | `python organizer.py ~/Downloads` | Preview the plan (dry run) |
 | `python organizer.py ~/Downloads --apply` | Move the files and write an undo log to `logs/` |
 | `python organizer.py ~/Downloads --no-ai` | Never call Gemini; unknown files go to `Other` |
+| `python organizer.py ~/Downloads --flat` | Main categories only, no subfolders |
 | `python organizer.py ~/Downloads --keep-duplicates` | Sort exact copies like any other file |
 | `python organizer.py ~/Downloads --report` | Space by category, 10 largest and oldest files, duplicates. Moves nothing (`--report 25` for 25) |
 | `python organizer.py --undo logs/moves-20261226-101500-123456.jsonl` | Revert a previous run |
