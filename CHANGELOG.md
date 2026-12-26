@@ -3,6 +3,12 @@
 All notable changes to this project. The format follows [Keep a Changelog](https://keepachangelog.com/),
 and the project uses [semantic versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Documentation
+- README explains how to install pipx, update with `pipx reinstall` and remove with `pipx uninstall`,
+  and lists `--version`.
+
 ## [0.3.0] - 2026-12-26
 
 ### Added

@@ -195,6 +195,7 @@ downloads-organizer [FOLDER] [--apply] [--no-ai] [--flat] [--keep-duplicates]
 | `downloads-organizer --trash-duplicates` | List exact copies, ask, then move them to the Trash (`--yes` skips the question) |
 | `downloads-organizer --config rules.toml` | Use custom rules |
 | `downloads-organizer --undo ~/.downloads-organizer/logs/moves-….jsonl` | Revert a previous run |
+| `downloads-organizer --version` | Show the installed version |
 
 Undo logs are kept in `~/.downloads-organizer/logs/`. Each run prints the exact `--undo` command.
 
