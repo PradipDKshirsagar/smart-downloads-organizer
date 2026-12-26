@@ -1,6 +1,6 @@
 # Smart Downloads Organizer
 
-[![tests](https://github.com/PradipDKshirsagar/smart-downloads-organizer/actions/workflows/tests.yml/badge.svg)](https://github.com/PradipDKshirsagar/smart-downloads-organizer/actions/workflows/tests.yml)
+[![tests](https://github.com/PradipDKshirsagar/smart-downloads-organizer/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/PradipDKshirsagar/smart-downloads-organizer/actions/workflows/tests.yml)
 ![Python](https://img.shields.io/badge/python-3.9%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
