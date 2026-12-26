@@ -1,0 +1,23 @@
+README.md
+  s_178a59375a24a5::t_b60575621e2a1b 40-49,62-64,68-69,74,124,132-134,141
+organizer.py
+  s_178a59375a24a5::t_0a9c57cdf8c923 5-7,9-10,17-18,22,24,27,30,53-54,59-61,64,72-73,84-134,173,177-178,180-182,204-239,253-275,277-294,298-301,305-307,311,323-372,378-380,383,393-396,402
+tests/test_organizer.py
+  s_178a59375a24a5::t_734c785b03b8e2 2-3,98-99,104-233,242
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7455f764d024cb299183f6cd5a74736ca30b0760",
+  "prompts": {},
+  "sessions": {
+    "s_178a59375a24a5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_178a59375a24a5",
+        "model": "unknown"
+      },
+      "human_author": "Pradip Kshirsagar <46325902+PradipDKshirsagar@users.noreply.github.com>"
+    }
+  }
+}
