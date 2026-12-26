@@ -1,0 +1,21 @@
+README.md
+  s_657d0a13385b4f::t_dda4cae8a0403a 12-14,294-297,299-307
+pyproject.toml
+  s_657d0a13385b4f::t_77128053085d90 8,21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b83632f2c65810f5f275081e9c0a72b1d9acb374",
+  "prompts": {},
+  "sessions": {
+    "s_657d0a13385b4f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_657d0a13385b4f",
+        "model": "unknown"
+      },
+      "human_author": "Pradip Kshirsagar <46325902+PradipDKshirsagar@users.noreply.github.com>"
+    }
+  }
+}
