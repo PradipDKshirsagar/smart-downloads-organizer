@@ -86,11 +86,17 @@ class ConfigError(Exception):
     pass
 
 
-SAFE_FOLDER_NAME = re.compile(r"[^/\\.][^/\\]*")
+SAFE_FOLDER_NAME = re.compile(r"[^/\\.][^/\\]*")  # no slashes, can't start with "." (blocks "..", hidden folders)
 
 
-def _check_folder_name(name: object, what: str) -> str:
-    if not isinstance(name, str) or not SAFE_FOLDER_NAME.fullmatch(name) or name == DUPLICATES:
+def _check_folder_name(name: object, what: str, nested: bool = False) -> str:
+    """A safe folder name. With nested=True, "Finance/2026" style paths are allowed too."""
+    parts = name.split("/") if isinstance(name, str) and nested else [name]
+    if (
+        not isinstance(name, str)
+        or not all(isinstance(p, str) and SAFE_FOLDER_NAME.fullmatch(p) for p in parts)
+        or parts[0] == DUPLICATES
+    ):
         raise ConfigError(f"{what} {name!r} is not a valid folder name")
     return name
 

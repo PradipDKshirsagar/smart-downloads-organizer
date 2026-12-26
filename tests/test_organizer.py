@@ -12,7 +12,7 @@ from io import StringIO
 from pathlib import Path
 from unittest import mock
 
-from downloads_organizer import ai, cli, duplicates, launchagent, mover, paths, rules, watcher
+from downloads_organizer import agent, ai, cli, duplicates, launchagent, mover, paths, rules, watcher
 
 
 def make_files(root: Path, names):
@@ -836,6 +836,200 @@ class LaunchAgentTest(TempFolderTest):
         with mock.patch.object(launchagent.sys, "platform", "linux"), self.assertRaises(SystemExit) as ctx:
             run([str(self.target), "--install-watcher", "--yes"])
         self.assertIn("only work on macOS", str(ctx.exception.code))
+
+
+def fn_call(name, **args):
+    return {"functionCall": {"name": name, "args": args}}
+
+
+def move(filename, folder, reason="because"):
+    return {"filename": filename, "folder": folder, "reason": reason}
+
+
+class ScriptedGemini:
+    """The real Gemini SDK with only the network call replaced by a scripted conversation.
+
+    Each turn is a list of parts the model "replies" with: function calls, or {"text": ...} to finish.
+    Every request the SDK would have sent is kept in `requests` for inspection.
+    """
+
+    def __init__(self, test, turns, error=None):
+        from google import genai
+        from google.genai import types
+
+        self.types = types
+        self.turns = list(turns)
+        self.requests = []
+        self.error = error
+        self.client = genai.Client(api_key="offline-test-key")
+        patch = mock.patch.object(self.client.models._api_client, "request", side_effect=self._reply)
+        patch.start()
+        test.addCleanup(patch.stop)
+        client_patch = mock.patch("google.genai.Client", return_value=self.client)
+        client_patch.start()
+        test.addCleanup(client_patch.stop)
+
+    def _reply(self, http_method, path, request_dict, http_options=None):
+        self.requests.append(request_dict)
+        if self.error:
+            raise self.error
+        parts = self.turns.pop(0) if self.turns else [{"text": "Done."}]
+        body = {"candidates": [{"content": {"role": "model", "parts": parts}, "finishReason": "STOP"}]}
+        return self.types.HttpResponse(headers={}, body=json.dumps(body))
+
+    def tool_results(self, request_index):
+        """The tool results the model received at the start of request #request_index."""
+        last = self.requests[request_index]["contents"][-1]
+        responses = [p.get("functionResponse") or p["function_response"] for p in last["parts"]]
+        return {r["name"]: r["response"] for r in responses}
+
+
+class AgentModeTest(TempFolderTest):
+    def setUp(self):
+        super().setUp()
+        self.target = self.target.resolve()
+
+    def test_agent_looks_plans_and_the_plan_is_only_previewed(self):
+        make_files(self.target, ["IMG_0042.HEIC", "q4-numbers.xlsx", "Documents/old.pdf"])
+        gemini = ScriptedGemini(
+            self,
+            [
+                [fn_call("list_files"), fn_call("list_folders")],
+                [
+                    fn_call(
+                        "propose_moves",
+                        moves=[
+                            move("IMG_0042.HEIC", "Images/Photos", "camera photo"),
+                            move("q4-numbers.xlsx", "Finance/2026", "quarterly numbers"),
+                        ],
+                    )
+                ],
+                [{"text": "Photos to Images/Photos, the spreadsheet to Finance/2026."}],
+            ],
+        )
+        output = run([str(self.target), "--agent"])
+
+        self.assertIn("sending the names, sizes and dates of 2 file(s)", output)
+        self.assertIn("'q4-numbers.xlsx' -> 'Finance/2026/'  quarterly numbers", output)
+        self.assertIn("[DRY RUN] 'IMG_0042.HEIC' -> 'Images/Photos/IMG_0042.HEIC'", output)
+        self.assertIn("Agent's summary: Photos to Images/Photos", output)
+        self.assertIn("(3 model turn(s), 3 tool call(s))", output)
+        self.assertEqual(self.files(), ["Documents/old.pdf", "IMG_0042.HEIC", "q4-numbers.xlsx"])
+
+        first = gemini.requests[0]
+        self.assertIn("organize the loose files", json.dumps(first).lower())  # system prompt sent
+        declared = {d["name"] for d in first["tools"][0]["functionDeclarations"]}
+        self.assertEqual(declared, {"list_files", "list_folders", "propose_moves"})
+
+        seen = gemini.tool_results(1)
+        listed = {f["name"]: f["rule_suggestion"] for f in seen["list_files"]["files"]}
+        self.assertEqual(listed, {"IMG_0042.HEIC": "Images/Photos", "q4-numbers.xlsx": "Spreadsheets"})
+        self.assertEqual(seen["list_folders"]["folders"], ["Documents"])
+        self.assertEqual(gemini.tool_results(2)["propose_moves"]["accepted"], ["IMG_0042.HEIC", "q4-numbers.xlsx"])
+
+    def test_apply_moves_through_the_normal_mover_with_undo(self):
+        make_files(self.target, ["tax_2026.pdf", "Finance/2026/tax_2026.pdf"])  # same name, different file
+        ScriptedGemini(self, [[fn_call("propose_moves", moves=[move("tax_2026.pdf", "Finance/2026")])]])
+        run([str(self.target), "--agent", "--apply"])
+        self.assertEqual(self.files(), ["Finance/2026/tax_2026 (1).pdf", "Finance/2026/tax_2026.pdf"])  # no overwrite
+        (log_file,) = (self.root / "logs").glob("moves-*.jsonl")
+        run(["--undo", str(log_file)])
+        self.assertEqual(self.files(), ["Finance/2026/tax_2026.pdf", "tax_2026.pdf"])
+
+    def test_unsafe_proposals_are_rejected_and_explained_so_the_agent_can_fix_them(self):
+        make_files(self.target, ["a.pdf", "Notes"])  # a *file* called Notes
+        bad = [
+            move("a.pdf", "../outside"),
+            move("a.pdf", ".hidden"),
+            move("a.pdf", "/etc"),
+            move("a.pdf", "Duplicates/x"),
+            move("a.pdf", "Notes/2026"),
+            move("missing.pdf", "Documents"),
+            {"filename": "a.pdf"},
+        ]
+        gemini = ScriptedGemini(
+            self,
+            [[fn_call("propose_moves", moves=bad)], [fn_call("propose_moves", moves=[move("a.pdf", "Documents")])]],
+        )
+        output = run([str(self.target), "--agent", "--apply"])
+
+        rejected = gemini.tool_results(1)["propose_moves"]["rejected"]
+        errors = " | ".join(r["error"] for r in rejected)
+        self.assertEqual(len(rejected), len(bad))
+        self.assertIn("unsafe or invalid folder name '../outside'", errors)
+        self.assertIn("'Notes' is in the way", errors)
+        self.assertIn("no such file", errors)
+        self.assertIn("needs a filename and a folder", errors)
+        self.assertEqual(gemini.tool_results(2)["propose_moves"]["accepted"], ["a.pdf"])
+        self.assertIn("[MOVED] 'a.pdf' -> 'Documents/a.pdf'", output)
+        self.assertEqual(self.files(), ["Documents/a.pdf", "Notes"])
+
+    def test_files_the_agent_does_not_plan_stay_where_they_are(self):
+        make_files(self.target, ["a.pdf", "b.png"])
+        ScriptedGemini(self, [[fn_call("propose_moves", moves=[move("a.pdf", "Documents")])]])
+        output = run([str(self.target), "--agent", "--apply"])
+        self.assertIn("Not planned, will stay where they are: b.png", output)
+        self.assertEqual(self.files(), ["Documents/a.pdf", "b.png"])
+
+    def test_a_later_proposal_replaces_an_earlier_one(self):
+        make_files(self.target, ["a.pdf"])
+        ScriptedGemini(
+            self,
+            [
+                [fn_call("propose_moves", moves=[move("a.pdf", "Documents")])],
+                [fn_call("propose_moves", moves=[move("a.pdf", "Finance", "better")])],
+            ],
+        )
+        run([str(self.target), "--agent", "--apply"])
+        self.assertEqual(self.files(), ["Finance/a.pdf"])
+
+    def test_the_turn_limit_stops_a_runaway_agent(self):
+        make_files(self.target, ["a.pdf"])
+        ScriptedGemini(self, [[fn_call("list_files")]] * 50)
+        result = agent.run_agent(self.target, [self.target / "a.pdf"], max_turns=3)
+        self.assertFalse(result.finished)
+        self.assertEqual(result.turns, 3)
+        self.assertIn("turn limit", agent.describe(result, self.target))
+        self.assertEqual(self.files(), ["a.pdf"])
+
+    def test_unknown_tools_get_an_error_instead_of_a_crash(self):
+        make_files(self.target, ["a.pdf"])
+        gemini = ScriptedGemini(self, [[fn_call("delete_everything")], [{"text": "ok"}]])
+        run([str(self.target), "--agent"])
+        self.assertIn("unknown tool", gemini.tool_results(1)["delete_everything"]["error"])
+        self.assertEqual(self.files(), ["a.pdf"])
+
+    def test_api_errors_stop_cleanly_and_move_nothing(self):
+        make_files(self.target, ["a.pdf"])
+        ScriptedGemini(self, [], error=RuntimeError("429 quota exceeded"))
+        with self.assertRaises(SystemExit) as ctx:
+            run([str(self.target), "--agent", "--apply"])
+        self.assertIn("429 quota exceeded", str(ctx.exception.code))
+        self.assertIn("Nothing was moved", str(ctx.exception.code))
+        self.assertEqual(self.files(), ["a.pdf"])
+
+    def test_your_instruction_is_passed_to_the_agent(self):
+        make_files(self.target, ["a.pdf"])
+        gemini = ScriptedGemini(self, [[{"text": "nothing to do"}]])
+        run([str(self.target), "--agent", "tax and invoices go to Finance/2026"])
+        self.assertIn("tax and invoices go to Finance/2026", json.dumps(gemini.requests[0]["contents"]))
+
+    def test_file_contents_are_never_sent(self):
+        self.write("notes.txt", b"my bank PIN is 4821")
+        gemini = ScriptedGemini(self, [[fn_call("list_files")], [{"text": "done"}]])
+        run([str(self.target), "--agent"])
+        sent = json.dumps(gemini.requests)
+        self.assertIn("notes.txt", sent)
+        self.assertNotIn("4821", sent)
+
+    def test_agent_cannot_be_combined_with_other_modes(self):
+        for other in (["--watch"], ["--report"], ["--no-ai"], ["--trash-duplicates"]):
+            with self.subTest(other=other), mock.patch("sys.stderr", StringIO()), self.assertRaises(SystemExit):
+                cli.main([str(self.target), "--agent", *other])
+
+    def test_nothing_to_organize(self):
+        output = run([str(self.target), "--agent"])
+        self.assertIn("Nothing to organize", output)
 
 
 if __name__ == "__main__":

@@ -6,7 +6,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import __version__, duplicates, launchagent, paths, watcher
+from . import __version__, agent, duplicates, launchagent, paths, watcher
 from .cleanup import trash_duplicates
 from .files import list_candidate_files
 from .mover import execute, undo
@@ -42,6 +42,14 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--config", metavar="FILE", help=f"custom rules (default: {paths.CONFIG_FILE} if it exists)")
     parser.add_argument("--undo", metavar="LOG", help="revert a previous run")
     parser.add_argument(
+        "--agent",
+        nargs="?",
+        const="",
+        metavar="INSTRUCTION",
+        help="let Gemini plan the moves with tools, optionally following your instruction "
+        '(e.g. "tax files go to Finance/2026"); sends all loose filenames to Gemini',
+    )
+    parser.add_argument(
         "--watch", action="store_true", help="keep running and sort new files as they finish downloading"
     )
     parser.add_argument(
@@ -63,10 +71,12 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     duplicates._hash_cache.clear()  # files may have changed since a previous call in the same process
 
-    modes = ["watch", "report", "trash_duplicates", "undo", "install_watcher", "uninstall_watcher"]
+    modes = ["agent", "watch", "report", "trash_duplicates", "undo", "install_watcher", "uninstall_watcher"]
     chosen = [m for m in modes if getattr(args, m) not in (None, False)]
     if len(chosen) > 1:
         parser.error("use only one of: " + ", ".join("--" + m.replace("_", "-") for m in chosen))
+    if args.agent is not None and args.no_ai:
+        parser.error("--agent uses Gemini, so it can't be combined with --no-ai")
     if args.settle <= 0:
         parser.error("--settle must be more than 0 seconds")
 
@@ -114,6 +124,10 @@ def main(argv: list[str] | None = None) -> None:
         )
         execute(target, plan, apply=args.apply)
 
+    if args.agent is not None:
+        run_agent_mode(target, rules, args.agent, apply=args.apply)
+        return
+
     if args.watch:
         if not args.apply:
             print("Preview mode: new files are reported, not moved. Add --apply to move them.")
@@ -125,6 +139,24 @@ def main(argv: list[str] | None = None) -> None:
         print("Nothing to organize.")
         return
     sort_files(files)
+
+
+def run_agent_mode(target: Path, rules, instruction: str, apply: bool) -> None:
+    files = list_candidate_files(target)
+    if not files:
+        print("Nothing to organize.")
+        return
+    print(agent.privacy_notice(len(files)))
+    try:
+        result = agent.run_agent(target, files, rules, instruction=instruction)
+    except Exception as e:  # no key, network, quota, bad response
+        sys.exit(f"Agent error: {e}\nNothing was moved.")
+    print("\n" + agent.describe(result, target) + "\n")
+    plan = result.session.plan
+    if not plan:
+        print("The agent planned no moves.")
+        return
+    execute(target, plan, apply=apply)
 
 
 if __name__ == "__main__":

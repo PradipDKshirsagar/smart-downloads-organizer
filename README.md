@@ -64,6 +64,10 @@ Dry run only. Re-run with --apply to move files.
 - **Constrained AI:** Gemini returns structured JSON and can only choose one of the existing
   folders. Anything else is ignored.
 - **Fails safe:** no API key, no network or quota exhausted? Unknown files go to `Other`.
+- **Optional AI agent mode:** `--agent` lets Gemini plan the whole folder with tools (list files,
+  list folders, propose moves), optionally following a plain-English instruction. The agent can only
+  *propose*: every proposal is checked by code, rejected ones are explained back so it can correct
+  itself, and the plan goes through the same safe mover (dry run, no overwrites, undo).
 - **Sorts new downloads automatically:** `--watch` keeps running and sorts each file a few seconds
   after it finishes downloading. Unfinished `.crdownload` / `.part` files are ignored, and files
   that were already there are never touched. On macOS, `--install-watcher` starts it at every login.
@@ -185,6 +189,7 @@ too with `rm -rf ~/.downloads-organizer`.
 downloads-organizer [FOLDER] [--apply] [--no-ai] [--flat] [--keep-duplicates]
                     [--report [N]] [--trash-duplicates [--yes]] [--config FILE] [--undo LOG]
                     [--watch [--settle SECONDS]] [--install-watcher] [--uninstall-watcher]
+                    [--agent [INSTRUCTION]]
 ```
 
 | Command | What it does |
@@ -199,12 +204,61 @@ downloads-organizer [FOLDER] [--apply] [--no-ai] [--flat] [--keep-duplicates]
 | `downloads-organizer --trash-duplicates` | List exact copies, ask, then move them to the Trash (`--yes` skips the question) |
 | `downloads-organizer --config rules.toml` | Use custom rules |
 | `downloads-organizer --undo ~/.downloads-organizer/logs/moves-….jsonl` | Revert a previous run |
+| `downloads-organizer --agent` | Let Gemini plan the moves with tools; shows its plan and reasons (dry run) |
+| `downloads-organizer --agent "tax files go to Finance/2026" --apply` | Agent mode with your instruction, then move |
 | `downloads-organizer --watch --apply` | Keep running; sort each new download once it's finished |
 | `downloads-organizer --install-watcher` | macOS: run `--watch --apply --no-ai` in the background from every login |
 | `downloads-organizer --uninstall-watcher` | macOS: stop and remove the background watcher |
 | `downloads-organizer --version` | Show the installed version |
 
 Undo logs are kept in `~/.downloads-organizer/logs/`. Each run prints the exact `--undo` command.
+
+### Agent mode
+
+```bash
+downloads-organizer --agent                                        # plan and preview
+downloads-organizer --agent "tax and invoices go to Finance/2026"  # with your own instruction
+downloads-organizer --agent --apply                                # plan, then move
+```
+
+Normal runs are decided by code. In agent mode, Gemini decides, using three tools:
+
+| Tool | What the agent gets |
+|---|---|
+| `list_files` | name, size, date and the folder the built-in rules would pick, for each loose file |
+| `list_folders` | the folders that already exist, two levels deep |
+| `propose_moves` | submits `{filename, folder, reason}` moves and gets back which were accepted or rejected, and why |
+
+```mermaid
+sequenceDiagram
+    participant U as You
+    participant O as Organizer (code)
+    participant G as Gemini agent
+    U->>O: downloads-organizer --agent "..."
+    O->>G: goal + tools
+    G->>O: list_files(), list_folders()
+    O-->>G: names, sizes, dates, rule suggestions, folders
+    G->>O: propose_moves([...])
+    O-->>G: accepted / rejected + reasons
+    G->>O: corrected proposals, then a summary
+    O->>U: plan with reasons (dry run)
+    U->>O: --apply
+    O->>O: move via the normal mover (no overwrites, undo log)
+```
+
+**Guardrails, all enforced in code:**
+
+- The agent has no tool that moves, renames or deletes anything. It can only propose.
+- Every proposal is checked: the file must be one it was shown, and the folder must be a plain
+  relative name (`Finance/2026` is fine; `../x`, `/etc`, `.hidden` and `Duplicates/…` are rejected),
+  with no file in the way. Rejections go back to the agent with the reason.
+- The accepted plan is shown with the agent's reason for each move, and nothing moves without
+  `--apply`. Moving uses the same code as a normal run: no overwrites, one undo log, `--undo` works.
+- Files the agent doesn't plan stay where they are.
+- The conversation stops after 25 model turns. An API error stops it before anything moves.
+- Privacy: agent mode sends every loose file's **name, size and date**, and your folder names, to
+  Gemini (a normal run sends only the names of files with unknown extensions). File contents are
+  never sent. That's why agent mode is opt-in.
 
 ### Sort new downloads automatically
 
@@ -238,6 +292,8 @@ LaunchAgent (`~/Library/LaunchAgents/com.smart-downloads-organizer.watcher.plist
   File contents are never uploaded; they are read locally only to spot duplicates.
 - Files with a known extension (including spreadsheets and documents) never leave your machine.
 - Use `--no-ai` to keep everything fully offline. The background watcher always runs this way.
+- `--agent` is the exception: it sends the names, sizes and dates of *all* loose files, and your
+  folder names, so the agent can plan. It's never on unless you ask for it.
 
 ## Development
 
@@ -268,6 +324,7 @@ and a smoke test of the installed command on every push.
 │   ├── mover.py        # move files, undo log, undo
 │   ├── report.py       # read-only space report
 │   ├── cleanup.py      # move duplicates to the Trash
+│   ├── agent.py        # --agent: Gemini plans with tools, code checks every proposal
 │   ├── watcher.py      # --watch: sort new downloads once they finish
 │   ├── launchagent.py  # --install-watcher: start the watcher at login (macOS)
 │   ├── cli.py          # the downloads-organizer command
