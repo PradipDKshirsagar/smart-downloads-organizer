@@ -144,6 +144,8 @@ pipx install git+https://github.com/PradipDKshirsagar/smart-downloads-organizer.
 downloads-organizer --help
 ```
 
+No pipx yet? On macOS: `brew install pipx && pipx ensurepath`, then open a new terminal.
+
 Optional, to let Gemini classify unrecognised files: get a free key from
 [Google AI Studio](https://aistudio.google.com/apikey).
 
@@ -162,6 +164,17 @@ downloads-organizer .              # preview
 downloads-organizer . --apply      # move for real
 downloads-organizer --undo <the log path it printed>
 ```
+
+### Update or uninstall
+
+```bash
+pipx reinstall smart-downloads-organizer     # update to the latest version
+pipx uninstall smart-downloads-organizer     # remove the command
+```
+
+Uninstalling leaves your sorted files alone. It also keeps `~/.downloads-organizer/`, where your
+undo logs and `config.toml` live. Once you no longer need to undo any past run, you can remove that
+too with `rm -rf ~/.downloads-organizer`.
 
 ## Usage
 
