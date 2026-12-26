@@ -1,0 +1,21 @@
+CHANGELOG.md
+  s_1188da390e11e8::t_e63750498dccd2 6-11
+README.md
+  s_1188da390e11e8::t_319380bdf453f3 198
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "18bd61db1211f2fc2ede9b9ead9633e92d8b69c5",
+  "prompts": {},
+  "sessions": {
+    "s_1188da390e11e8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_1188da390e11e8",
+        "model": "unknown"
+      },
+      "human_author": "Pradip Kshirsagar <46325902+PradipDKshirsagar@users.noreply.github.com>"
+    }
+  }
+}
