@@ -136,7 +136,7 @@ python -m unittest -v
 ```
 
 The tests run against temporary folders and mock the Gemini call, so they need no API key.
-GitHub Actions runs them on Python 3.9, 3.12 and 3.13 for every push.
+GitHub Actions runs them on Python 3.10, 3.12 and 3.13 for every push.
 
 ## Project structure
 
