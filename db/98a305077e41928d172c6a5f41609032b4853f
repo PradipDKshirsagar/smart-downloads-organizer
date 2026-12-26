@@ -1,0 +1,49 @@
+CHANGELOG.md
+  s_2265bc0569100c::t_07a685be94c9d4 1-50
+README.md
+  s_2265bc0569100c::t_5daf1062a53d4e 215-225,227-229,233-236
+downloads_organizer/__init__.py
+  s_2265bc0569100c::t_4405732d2ef973 1-15
+downloads_organizer/__main__.py
+  s_2265bc0569100c::t_0deb4816ef297b 1-3
+downloads_organizer/ai.py
+  s_2265bc0569100c::t_04542761d24417 1-47
+downloads_organizer/cleanup.py
+  s_2265bc0569100c::t_1ae2f9e8dc865c 1-55
+downloads_organizer/cli.py
+  s_2265bc0569100c::t_894d2ff9d74017 1-89
+downloads_organizer/duplicates.py
+  s_2265bc0569100c::t_e8179ef8a500ee 1-63
+downloads_organizer/files.py
+  s_2265bc0569100c::t_306da3ef02ff3c 1-42
+downloads_organizer/mover.py
+  s_2265bc0569100c::t_c7004da94f1f1f 1,11-13,20
+downloads_organizer/paths.py
+  s_2265bc0569100c::t_e95906957a242a 1-8
+downloads_organizer/planner.py
+  s_2265bc0569100c::t_14ac8dd8c949e0 1-59
+downloads_organizer/report.py
+  s_2265bc0569100c::t_fa3c255a66b587 1-69
+downloads_organizer/rules.py
+  s_2265bc0569100c::t_4766ac858bb87e 1-139
+pyproject.toml
+  s_2265bc0569100c::t_53db9c73496294 7,33,40-43
+tests/test_organizer.py
+  s_2265bc0569100c::t_529eb10b2eee3b 11,22,25,39,94,100,109,134,152,157,226,228-229,381,398,405,415,420,473,527,534,536,571-574
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "db98a305077e41928d172c6a5f41609032b4853f",
+  "prompts": {},
+  "sessions": {
+    "s_2265bc0569100c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_2265bc0569100c",
+        "model": "unknown"
+      },
+      "human_author": "Pradip Kshirsagar <46325902+PradipDKshirsagar@users.noreply.github.com>"
+    }
+  }
+}
