@@ -5,6 +5,8 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-26
+
 ### Added
 - `--watch`: keep running and sort each new download a few seconds after it finishes (`--settle`
   to change the wait). Unfinished `.crdownload` / `.part` files are ignored, files that were already
@@ -60,4 +62,5 @@ and the project uses [semantic versioning](https://semver.org/).
 - Never overwrites: name clashes become `name (1).ext`. Skips hidden files and unfinished downloads.
 - Unit tests and GitHub Actions CI.
 
+[0.4.0]: https://github.com/PradipDKshirsagar/smart-downloads-organizer/releases/tag/v0.4.0
 [0.3.0]: https://github.com/PradipDKshirsagar/smart-downloads-organizer/releases/tag/v0.3.0
