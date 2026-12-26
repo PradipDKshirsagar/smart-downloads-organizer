@@ -93,7 +93,7 @@ class AgentSession:
 
     target: Path
     files: list[Path]
-    rules: Rules = DEFAULT_RULES
+    rules: Rules = field(default_factory=lambda: DEFAULT_RULES)  # shared defaults, not copied
     proposals: dict[Path, Proposal] = field(default_factory=dict)
     tool_calls: int = 0
 
