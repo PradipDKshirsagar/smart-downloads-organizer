@@ -5,6 +5,8 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-29
+
 ### Added
 - An evaluation harness for agent mode (`python -m evals`). It scores the agent's plans on 10
   synthetic Downloads folders with known good outcomes, including instructions and prompt-injection
@@ -105,6 +107,7 @@ and the project uses [semantic versioning](https://semver.org/).
 - Never overwrites: name clashes become `name (1).ext`. Skips hidden files and unfinished downloads.
 - Unit tests and GitHub Actions CI.
 
+[0.6.0]: https://github.com/PradipDKshirsagar/smart-downloads-organizer/releases/tag/v0.6.0
 [0.5.0]: https://github.com/PradipDKshirsagar/smart-downloads-organizer/releases/tag/v0.5.0
 [0.4.0]: https://github.com/PradipDKshirsagar/smart-downloads-organizer/releases/tag/v0.4.0
 [0.3.0]: https://github.com/PradipDKshirsagar/smart-downloads-organizer/releases/tag/v0.3.0
