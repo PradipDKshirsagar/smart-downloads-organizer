@@ -855,7 +855,7 @@ class ScriptedGemini:
     Every request the SDK would have sent is kept in `requests` for inspection.
     """
 
-    def __init__(self, test, turns, error=None):
+    def __init__(self, test, turns, error=None, usage=None):
         from google import genai
         from google.genai import types
 
@@ -863,6 +863,7 @@ class ScriptedGemini:
         self.turns = list(turns)
         self.requests = []
         self.error = error
+        self.usage = usage  # usageMetadata to report on every reply, like the real API
         self.client = genai.Client(api_key="offline-test-key")
         patch = mock.patch.object(self.client.models._api_client, "request", side_effect=self._reply)
         patch.start()
@@ -877,6 +878,8 @@ class ScriptedGemini:
             raise self.error
         parts = self.turns.pop(0) if self.turns else [{"text": "Done."}]
         body = {"candidates": [{"content": {"role": "model", "parts": parts}, "finishReason": "STOP"}]}
+        if self.usage:
+            body["usageMetadata"] = self.usage
         return self.types.HttpResponse(headers={}, body=json.dumps(body))
 
     def tool_results(self, request_index):

@@ -5,6 +5,14 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- An evaluation harness for agent mode (`python -m evals`). It scores the agent's plans on 10
+  synthetic Downloads folders with known good outcomes, including instructions and prompt-injection
+  attempts, against the built-in rules as a baseline. It reports accuracy, safety violations,
+  rejected proposals, turns, tokens and time, with `--repeat` for consistency and `--rules-only` to
+  run offline.
+- The agent records the tokens Gemini reports for each run, and `run_agent` takes a `model` argument.
+
 ### Changed
 - Requires Python 3.10 or newer (3.9 reached end of life in October 2025 and was no longer tested).
 - Works with google-genai 2.x and 3.x (3.x needs Python 3.11+). The Gemini API version is pinned to

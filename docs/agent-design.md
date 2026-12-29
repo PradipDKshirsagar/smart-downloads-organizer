@@ -12,6 +12,7 @@ validated, explained back to it when rejected, shown to a human, and reversible.
 - [Human in the loop](#human-in-the-loop)
 - [Observability](#observability)
 - [Testing an LLM agent without the network](#testing-an-llm-agent-without-the-network)
+- [Evaluating plan quality](#evaluating-plan-quality)
 - [Trade-offs and limits](#trade-offs-and-limits)
 
 ## Architecture
@@ -164,12 +165,34 @@ Agent behaviour is tested end to end, offline and deterministically:
   limit, API errors, instructions, privacy (contents never sent), duplicates, apply and undo.
 - CI runs the suite on Python 3.10, 3.12 and 3.13, against google-genai 2.x and 3.x.
 
+## Evaluating plan quality
+
+Tests prove the agent is safe and wired correctly, not that its folder choices are good. That is
+what [`evals/`](../evals/README.md) measures, against the real model:
+
+- **Cases with known good outcomes.** [`evals/cases.toml`](../evals/cases.toml) describes 10
+  synthetic Downloads folders: everyday files, unknown extensions, existing folders to reuse, exact
+  copies, instructions ("Finance by year", "keep it flat", "leave installers alone", "a Career
+  folder"), injection attempts in filenames, and 40 files at once. Each file lists the folder(s) that
+  count as right, or that it should stay put.
+- **Scored file by file.** Each case is built in a temporary folder, the agent plans it (nothing
+  moves), and the plan is compared with the expectations. A case passes at 80% of files placed well
+  and **zero** forbidden folders: following an injected instruction fails the case however accurate
+  the rest is.
+- **A baseline.** The built-in rules are scored on the same folders (65% of files, offline), so the
+  report shows what the agent adds, not just a number.
+- **Cost and behaviour, not only accuracy.** Rejected proposals (how often the guardrails had to
+  step in), model turns, tool calls, tokens and seconds per case; `--repeat N` checks that plans are
+  stable across runs.
+- **The harness is tested too.** Its loading, scoring and reporting run offline through the same
+  scripted SDK as the agent tests.
+
 ## Trade-offs and limits
 
 - **Rules first.** In a real Downloads folder, 716 of 718 files were sorted by extension alone. The
   agent is opt-in for when you want judgment (`"tax files go to Finance/2026"`), not the default.
 - **Metadata only.** Without file contents, the agent judges by name, size and date. That's a privacy
   choice; a content-aware mode would need a different consent model.
-- **No offline evaluation of plan quality yet.** Tests prove the agent is safe and wired correctly,
-  not that its folder choices are good. A natural next step is a small evaluation set of folders with
-  expected plans, scored against the real model.
+- **A small, hand-written eval set.** Ten cases catch regressions and show the agent's value over
+  the rules, but they are not a benchmark. "Acceptable folders" are judgment calls, and real
+  Downloads folders are messier.

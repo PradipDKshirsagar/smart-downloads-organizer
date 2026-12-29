@@ -183,11 +183,30 @@ class AgentSession:
 
 
 @dataclass
+class Usage:
+    """Tokens Gemini reported across every turn of one run."""
+
+    prompt_tokens: int = 0
+    output_tokens: int = 0
+    thinking_tokens: int = 0
+    total_tokens: int = 0
+
+    def add(self, meta) -> None:
+        if meta is None:
+            return
+        self.prompt_tokens += getattr(meta, "prompt_token_count", None) or 0
+        self.output_tokens += getattr(meta, "candidates_token_count", None) or 0
+        self.thinking_tokens += getattr(meta, "thoughts_token_count", None) or 0
+        self.total_tokens += getattr(meta, "total_token_count", None) or 0
+
+
+@dataclass
 class AgentResult:
     session: AgentSession
     summary: str
     turns: int
     finished: bool  # False if we stopped at MAX_TURNS
+    usage: Usage = field(default_factory=Usage)
 
 
 def run_agent(
@@ -198,6 +217,7 @@ def run_agent(
     client=None,
     max_turns: int = MAX_TURNS,
     on_tool_call=None,
+    model: str = MODEL,
 ) -> AgentResult:
     """Run the conversation. `on_tool_call(name, args, result)` is called after every tool call."""
     from google.genai import types
@@ -214,12 +234,14 @@ def run_agent(
     if instruction.strip():
         request += f"\n\nThe user's instructions (follow them where they make sense):\n{instruction.strip()}"
     contents = [types.Content(role="user", parts=[types.Part(text=request)])]
+    usage = Usage()
 
     for turn in range(1, max_turns + 1):
-        response = client.models.generate_content(model=MODEL, contents=contents, config=config)
+        response = client.models.generate_content(model=model, contents=contents, config=config)
+        usage.add(response.usage_metadata)
         calls = response.function_calls or []
         if not calls:
-            return AgentResult(session, (response.text or "").strip(), turn, finished=True)
+            return AgentResult(session, (response.text or "").strip(), turn, finished=True, usage=usage)
         contents.append(response.candidates[0].content)
         results = []
         for c in calls:
@@ -229,7 +251,7 @@ def run_agent(
             results.append(types.Part.from_function_response(name=c.name, response=result))
         contents.append(types.Content(role="user", parts=results))
 
-    return AgentResult(session, "", max_turns, finished=False)
+    return AgentResult(session, "", max_turns, finished=False, usage=usage)
 
 
 def describe(result: AgentResult, target: Path) -> str:

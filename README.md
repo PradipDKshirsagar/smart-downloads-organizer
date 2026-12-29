@@ -28,7 +28,8 @@ and apply it. Every move can be undone.
 | **Human in the loop** | Dry run by default. Review every move with its reason in the CLI or a local web UI, untick moves, then apply |
 | **Observability** | Tool calls, accepted and rejected proposals stream live into the UI |
 | **Reversible** | Crash-safe undo log for every move |
-| **Tested offline** | 100 tests; agent conversations run through the real Gemini SDK with a scripted network layer |
+| **Evaluated** | An eval harness scores the agent's plans on 10 synthetic Downloads folders with known good outcomes, with the rules as a baseline ([evals](evals/README.md)) |
+| **Tested offline** | 109 tests; agent conversations run through the real Gemini SDK with a scripted network layer |
 | **Privacy** | Sends names, sizes and dates only, never file contents. Agent mode is opt-in |
 
 How it's built and why: **[Agent design](docs/agent-design.md)** (architecture, the loop, tool
@@ -394,6 +395,24 @@ The tests run against temporary folders and mock Gemini and the Trash, so they n
 and never touch your real files. GitHub Actions runs lint, the tests on Python 3.10, 3.12 and 3.13,
 and a smoke test of the installed command on every push.
 
+### Evaluation
+
+Tests prove the agent is safe; the evaluation measures whether its plans are good. It builds 10
+synthetic Downloads folders (everyday files, unknown extensions, existing folders to reuse, exact
+copies, instructions such as "Finance by year" or "keep it flat", files to leave alone, and filenames
+that try to give the agent orders), lets the real agent plan each one, and scores the plan file by
+file. Nothing is moved.
+
+```bash
+python -m evals --rules-only        # offline baseline: the built-in rules alone (65% of files)
+GEMINI_API_KEY=... python -m evals  # the agent, scored against the same cases
+python -m evals --repeat 3          # also check the plans are consistent across runs
+```
+
+A case passes when at least 80% of its files land in an acceptable folder and no forbidden
+(injected) folder appears in the plan. The report also counts rejected proposals, turns, tool calls,
+tokens and time, and is saved as JSON in `evals/results/`. See [evals/README.md](evals/README.md).
+
 ## Project structure
 
 ```text
@@ -414,7 +433,8 @@ and a smoke test of the installed command on every push.
 │   ├── web/index.html  # the interface itself (no build step, no external requests)
 │   ├── cli.py          # the downloads-organizer command
 │   └── paths.py        # where logs and config live
-├── tests/test_organizer.py   # unit tests (no network, no real Trash)
+├── tests/                    # unit tests (no network, no real Trash)
+├── evals/                    # agent evaluation: cases.toml, harness, `python -m evals`
 ├── docs/agent-design.md      # how the agent is built and why
 ├── docs/                     # demo GIF and screenshot
 ├── config.example.toml       # sample custom rules
