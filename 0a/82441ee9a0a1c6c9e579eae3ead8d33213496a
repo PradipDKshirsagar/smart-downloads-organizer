@@ -1,0 +1,25 @@
+CHANGELOG.md
+  s_188218a26bf5bd::t_12b8ee736dcfec 14-17
+README.md
+  s_188218a26bf5bd::t_c3f1bdeae05126 3-4,7-8,11-14,16,18,20,22-35,37-46,418-419
+docs/agent-design.md
+  s_188218a26bf5bd::t_a7f7b871944c98 1-175
+pyproject.toml
+  s_188218a26bf5bd::t_7ddade271dd816 8,21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0a82441ee9a0a1c6c9e579eae3ead8d33213496a",
+  "prompts": {},
+  "sessions": {
+    "s_188218a26bf5bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_188218a26bf5bd",
+        "model": "unknown"
+      },
+      "human_author": "Pradip Kshirsagar <46325902+PradipDKshirsagar@users.noreply.github.com>"
+    }
+  }
+}
