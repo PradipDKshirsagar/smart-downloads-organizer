@@ -4,7 +4,8 @@
 ![Python](https://img.shields.io/badge/python-3.9%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-A safe, fast command-line tool that tidies a messy Downloads folder into category folders.
+A safe, fast command-line tool, with an optional app-like interface, that tidies a messy Downloads
+folder into category folders.
 
 Most files are sorted instantly by extension. Only files the rules can't place are sent to
 **Google Gemini**, and only their *filenames*, never their contents.
@@ -15,6 +16,10 @@ tools, while code checks every move it proposes. See [Agent mode](#agent-mode).
 Prefer clicking to typing? `downloads-organizer --ui` opens a local, app-like window in your browser:
 review the plan, untick anything you disagree with, press **Apply**, and **Undo** if you change your
 mind. See [App-like interface](#app-like-interface---ui).
+
+![The app-like interface: the agent plans with tools, you review the plan, Apply, then Undo](docs/ui-demo.gif)
+
+<sub>Demo on sample files. The agent's replies were scripted for the recording.</sub>
 
 ```text
 $ downloads-organizer
@@ -179,6 +184,7 @@ touch "Screenshot 1.png" IMG_4821.HEIC Invoice_March.pdf notes.txt setup_app.dmg
 downloads-organizer .              # preview
 downloads-organizer . --apply      # move for real
 downloads-organizer --undo <the log path it printed>
+downloads-organizer . --ui         # or do all of it by clicking
 ```
 
 ### Update or uninstall
@@ -198,7 +204,7 @@ too with `rm -rf ~/.downloads-organizer`.
 downloads-organizer [FOLDER] [--apply] [--no-ai] [--flat] [--keep-duplicates]
                     [--report [N]] [--trash-duplicates [--yes]] [--config FILE] [--undo LOG]
                     [--watch [--settle SECONDS]] [--install-watcher] [--uninstall-watcher]
-                    [--agent [INSTRUCTION]]
+                    [--agent [INSTRUCTION]] [--ui [--port PORT] [--no-browser]]
 ```
 
 | Command | What it does |

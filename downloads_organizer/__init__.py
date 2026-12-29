@@ -12,6 +12,7 @@ Modules, in the order a run uses them:
   agent       --agent: Gemini plans with tools, code checks every proposal
   watcher     --watch: sort new downloads once they finish
   launchagent start the watcher at login (macOS)
+  ui          --ui: the app-like interface, served locally to your browser
   cli         the downloads-organizer command
 """
 

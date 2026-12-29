@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "smart-downloads-organizer"
 dynamic = ["version"]
-description = "Safely sort a messy Downloads folder: rules first, Gemini for the leftovers, an opt-in tool-using AI agent, undo for everything."
+description = "Safely sort a messy Downloads folder: rules first, Gemini for the leftovers, an opt-in tool-using AI agent, a local app-like UI, undo for everything."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -18,7 +18,7 @@ dependencies = [
     "watchdog>=4",
     "tomli>=2; python_version < '3.11'",
 ]
-keywords = ["downloads", "organizer", "cli", "files", "gemini", "ai-agent", "function-calling"]
+keywords = ["downloads", "organizer", "cli", "files", "gemini", "ai-agent", "function-calling", "web-ui"]
 classifiers = [
     "Environment :: Console",
     "Operating System :: MacOS",
