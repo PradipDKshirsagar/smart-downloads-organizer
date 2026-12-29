@@ -1,0 +1,33 @@
+.github/workflows/tests.yml
+  s_739061f5dcf53f::t_fb22a3a64ab1e8 12-13,27-28
+CHANGELOG.md
+  s_739061f5dcf53f::t_f6d0147e2dcbc7 8-13
+README.md
+  s_739061f5dcf53f::t_550e0623724bae 4,160
+downloads_organizer/agent.py
+  s_739061f5dcf53f::t_746ac6b1565d82 18,206
+downloads_organizer/ai.py
+  s_739061f5dcf53f::t_2db0f2cb2c32d3 11-20,33
+downloads_organizer/rules.py
+  s_739061f5dcf53f::t_c02651602d3f76 12
+pyproject.toml
+  s_739061f5dcf53f::t_e8c7eac38de0aa 13,15,27,52
+tests/test_organizer.py
+  s_739061f5dcf53f::t_33c09c8304ce7a 1033-1037
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "838d32d6756ad6809b785fe103fa8dd986c7cf15",
+  "prompts": {},
+  "sessions": {
+    "s_739061f5dcf53f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_739061f5dcf53f",
+        "model": "unknown"
+      },
+      "human_author": "Pradip Kshirsagar <46325902+PradipDKshirsagar@users.noreply.github.com>"
+    }
+  }
+}
