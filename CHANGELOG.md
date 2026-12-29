@@ -5,6 +5,8 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-29
+
 ### Added
 - `--ui`: an app-like interface in your browser, served locally on `127.0.0.1` with a per-launch
   token. Plan with the rules or the agent (tool calls shown live), untick moves you don't want,
@@ -17,6 +19,10 @@ and the project uses [semantic versioning](https://semver.org/).
   Stops after 25 model turns. Sends file names, sizes and dates (never contents) to Gemini.
 - Folder names proposed by the agent can be nested, like `Finance/2026`. `Duplicates` is accepted
   only for files the rules found to be exact copies.
+
+### Documentation
+- README: a demo GIF and screenshot of the interface, an Agent mode section with its tools,
+  guardrails and what is sent to Gemini, and how the guardrails limit prompt injection through filenames.
 
 ## [0.4.0] - 2026-12-26
 
@@ -75,5 +81,6 @@ and the project uses [semantic versioning](https://semver.org/).
 - Never overwrites: name clashes become `name (1).ext`. Skips hidden files and unfinished downloads.
 - Unit tests and GitHub Actions CI.
 
+[0.5.0]: https://github.com/PradipDKshirsagar/smart-downloads-organizer/releases/tag/v0.5.0
 [0.4.0]: https://github.com/PradipDKshirsagar/smart-downloads-organizer/releases/tag/v0.4.0
 [0.3.0]: https://github.com/PradipDKshirsagar/smart-downloads-organizer/releases/tag/v0.3.0
