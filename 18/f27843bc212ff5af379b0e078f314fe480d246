@@ -1,0 +1,25 @@
+README.md
+  s_a4e331ce625507::t_e5e13a4ad2deb9 7-8,20-23,187,207
+downloads_organizer/__init__.py
+  s_a4e331ce625507::t_58f0e7c9aadb92 15
+downloads_organizer/web/index.html
+  s_a4e331ce625507::t_d6f7d759812981 159
+pyproject.toml
+  s_a4e331ce625507::t_04244555f10026 8,21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "18f27843bc212ff5af379b0e078f314fe480d246",
+  "prompts": {},
+  "sessions": {
+    "s_a4e331ce625507": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_a4e331ce625507",
+        "model": "unknown"
+      },
+      "human_author": "Pradip Kshirsagar <46325902+PradipDKshirsagar@users.noreply.github.com>"
+    }
+  }
+}
