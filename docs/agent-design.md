@@ -59,13 +59,13 @@ The loop is written by hand instead of using the SDK's automatic function callin
 for turn in range(1, max_turns + 1):
     response = client.models.generate_content(model=MODEL, contents=contents, config=config)
     calls = response.function_calls or []
-    if not calls:                                   # the model is done: keep its summary
+    if not calls:  # the model is done: keep its summary
         return AgentResult(session, response.text, turn, finished=True)
-    contents.append(response.candidates[0].content) # keep the model's turn (and thought signatures)
+    contents.append(response.candidates[0].content)  # keep the model's turn (and thought signatures)
     results = []
     for c in calls:
-        result = session.call(c.name, c.args)       # validated tool execution
-        on_tool_call(c.name, c.args, result)        # live progress for the UI
+        result = session.call(c.name, c.args)  # validated tool execution
+        on_tool_call(c.name, c.args, result)  # live progress for the UI
         results.append(types.Part.from_function_response(name=c.name, response=result))
     contents.append(types.Content(role="user", parts=results))
 return AgentResult(session, "", max_turns, finished=False)  # budget exhausted
