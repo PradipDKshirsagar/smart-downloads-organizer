@@ -1,0 +1,19 @@
+docs/agent-design.md
+  s_fe96b3bbdb7ad1::t_845596b0aadb1b 62,64,67-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2d9cb90dd6f1f9c6b5a000394e8767465c644ca4",
+  "prompts": {},
+  "sessions": {
+    "s_fe96b3bbdb7ad1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_fe96b3bbdb7ad1",
+        "model": "unknown"
+      },
+      "human_author": "Pradip Kshirsagar <46325902+PradipDKshirsagar@users.noreply.github.com>"
+    }
+  }
+}
