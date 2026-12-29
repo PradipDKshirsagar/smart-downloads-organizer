@@ -6,12 +6,17 @@ and the project uses [semantic versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `--ui`: an app-like interface in your browser, served locally on `127.0.0.1` with a per-launch
+  token. Plan with the rules or the agent (tool calls shown live), untick moves you don't want,
+  then Apply and Undo. The plan stays on the server; Apply goes through the normal mover with an
+  undo log. Standard library only, no new dependencies.
 - `--agent [INSTRUCTION]`: an opt-in AI agent mode. Gemini plans the moves with three tools
   (`list_files`, `list_folders`, `propose_moves`), optionally following a plain-English instruction.
   It can only propose: code checks every proposal, explains rejections back to the agent, shows the
   plan with reasons, and moves only with `--apply`, through the normal mover with an undo log.
   Stops after 25 model turns. Sends file names, sizes and dates (never contents) to Gemini.
-- Folder names proposed by the agent can be nested, like `Finance/2026`.
+- Folder names proposed by the agent can be nested, like `Finance/2026`. `Duplicates` is accepted
+  only for files the rules found to be exact copies.
 
 ## [0.4.0] - 2026-12-26
 

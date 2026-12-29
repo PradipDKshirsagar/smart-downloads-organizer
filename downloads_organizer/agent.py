@@ -18,7 +18,7 @@ from pathlib import Path
 from .ai import MODEL
 from .mover import blocking_file
 from .planner import plan_moves
-from .rules import DEFAULT_RULES, ConfigError, Rules, _check_folder_name
+from .rules import DEFAULT_RULES, DUPLICATES, ConfigError, Rules, _check_folder_name
 
 MAX_TURNS = 25  # model round-trips before we stop and keep whatever was planned
 MAX_REASON = 200
@@ -151,6 +151,10 @@ class AgentSession:
         if move["filename"] not in self.by_name:
             return "no such file in the list; use the exact name from list_files"
         folder = move["folder"].rstrip("/")
+        if folder == DUPLICATES:  # reserved for exact copies, which only the rules can confirm
+            if self.suggestions[self.by_name[move["filename"]]] == DUPLICATES:
+                return None
+            return "only exact copies (rule_suggestion 'Duplicates') can go to Duplicates; choose another folder"
         try:
             _check_folder_name(folder, "folder", nested=True)
         except ConfigError:
@@ -193,7 +197,9 @@ def run_agent(
     instruction: str = "",
     client=None,
     max_turns: int = MAX_TURNS,
+    on_tool_call=None,
 ) -> AgentResult:
+    """Run the conversation. `on_tool_call(name, args, result)` is called after every tool call."""
     from google import genai
     from google.genai import types
 
@@ -216,7 +222,12 @@ def run_agent(
         if not calls:
             return AgentResult(session, (response.text or "").strip(), turn, finished=True)
         contents.append(response.candidates[0].content)
-        results = [types.Part.from_function_response(name=c.name, response=session.call(c.name, c.args)) for c in calls]
+        results = []
+        for c in calls:
+            result = session.call(c.name, c.args)
+            if on_tool_call is not None:
+                on_tool_call(c.name, dict(c.args or {}), result)
+            results.append(types.Part.from_function_response(name=c.name, response=result))
         contents.append(types.Content(role="user", parts=results))
 
     return AgentResult(session, "", max_turns, finished=False)

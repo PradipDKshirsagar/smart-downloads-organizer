@@ -40,6 +40,9 @@ Issues = "https://github.com/PradipDKshirsagar/smart-downloads-organizer/issues"
 [tool.setuptools]
 packages = ["downloads_organizer"]
 
+[tool.setuptools.package-data]
+downloads_organizer = ["web/*.html"]
+
 [tool.setuptools.dynamic]
 version = { attr = "downloads_organizer.__version__" }
 

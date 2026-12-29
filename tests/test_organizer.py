@@ -7,12 +7,14 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.error
+import urllib.request
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
 from unittest import mock
 
-from downloads_organizer import agent, ai, cli, duplicates, launchagent, mover, paths, rules, watcher
+from downloads_organizer import agent, ai, cli, duplicates, launchagent, mover, paths, rules, ui, watcher
 
 
 def make_files(root: Path, names):
@@ -964,6 +966,20 @@ class AgentModeTest(TempFolderTest):
         self.assertIn("[MOVED] 'a.pdf' -> 'Documents/a.pdf'", output)
         self.assertEqual(self.files(), ["Documents/a.pdf", "Notes"])
 
+    def test_exact_copies_can_go_to_duplicates_but_nothing_else_can(self):
+        self.write("a.pdf", b"same bytes")
+        self.write("a copy.pdf", b"same bytes")
+        self.write("b.pdf", b"different")
+        gemini = ScriptedGemini(
+            self,
+            [[fn_call("propose_moves", moves=[move("a copy.pdf", "Duplicates"), move("b.pdf", "Duplicates")])]],
+        )
+        run([str(self.target), "--agent", "--apply"])
+        result = gemini.tool_results(1)["propose_moves"]
+        self.assertEqual(result["accepted"], ["a copy.pdf"])
+        self.assertIn("only exact copies", result["rejected"][0]["error"])
+        self.assertEqual(self.files(), ["Duplicates/a copy.pdf", "a.pdf", "b.pdf"])
+
     def test_files_the_agent_does_not_plan_stay_where_they_are(self):
         make_files(self.target, ["a.pdf", "b.png"])
         ScriptedGemini(self, [[fn_call("propose_moves", moves=[move("a.pdf", "Documents")])]])
@@ -1030,6 +1046,207 @@ class AgentModeTest(TempFolderTest):
     def test_nothing_to_organize(self):
         output = run([str(self.target), "--agent"])
         self.assertIn("Nothing to organize", output)
+
+
+class UiServerTest(TempFolderTest):
+    """The --ui server over real HTTP on a random local port."""
+
+    def setUp(self):
+        super().setUp()
+        self.target = self.target.resolve()
+        self.gemini = None
+
+    def start(self):
+        factory = (lambda: self.gemini.client) if self.gemini else None
+        self.app = ui.App(self.target, rules.DEFAULT_RULES, client_factory=factory)
+        self.server = ui.UIServer(self.app)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.base = f"http://127.0.0.1:{self.server.server_address[1]}"
+
+    def call(self, path, body=None, token=None, host=None, raw=False):
+        data = None if body is None else json.dumps(body).encode()
+        req = urllib.request.Request(self.base + path, data=data, method="GET" if body is None else "POST")
+        req.add_header(ui.TOKEN_HEADER, self.server.token if token is None else token)
+        if body is not None:
+            req.add_header("Content-Type", "application/json")
+        if host:
+            req.add_header("Host", host)
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                payload = r.read()
+                return r.status, payload if raw else json.loads(payload)
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+
+    def plan(self, mode="rules", instruction=""):
+        with redirect_stdout(StringIO()):
+            status, job = self.call("/api/plan", {"mode": mode, "instruction": instruction})
+            self.assertEqual(status, 200, job)
+            for _ in range(200):
+                if job["status"] != "running":
+                    return job
+                time.sleep(0.02)
+                _, job = self.call(f"/api/jobs/{job['id']}")
+        self.fail("plan never finished")
+
+    def quiet(self, path, body):
+        with redirect_stdout(StringIO()):
+            return self.call(path, body)
+
+    def test_page_is_served_and_the_api_needs_the_token_and_host(self):
+        self.start()
+        status, html = self.call("/", raw=True)
+        self.assertEqual(status, 200)
+        self.assertIn(b"Organization Plan", html)
+        self.assertEqual(self.call("/api/state", token="wrong")[0], 403)
+        self.assertEqual(self.call("/api/state", token="")[0], 403)
+        self.assertEqual(self.call("/api/state", host="evil.example:80")[0], 403)  # DNS rebinding
+        self.assertEqual(self.call("/api/state")[0], 200)
+
+    def test_server_only_listens_on_localhost(self):
+        self.start()
+        self.assertEqual(self.server.server_address[0], "127.0.0.1")
+        self.assertIn("#token=", self.server.url)
+
+    def test_state_lists_loose_files_and_folders(self):
+        make_files(self.target, ["a.pdf", "Images/old.png", ".hidden", "b.crdownload"])
+        self.start()
+        _, state = self.call("/api/state")
+        self.assertEqual([f["name"] for f in state["files"]], ["a.pdf"])
+        self.assertEqual(state["files"][0]["ext"], "PDF")
+        self.assertEqual(state["folders"], [{"name": "Images", "files": 1}])
+        self.assertFalse(state["can_undo"])
+
+    def test_rules_plan_is_a_preview_then_apply_moves_only_selected_and_undo_restores(self):
+        make_files(self.target, ["a.pdf", "b.png", "mystery.xyz"])
+        self.start()
+        job = self.plan()
+        self.assertEqual(job["status"], "done")
+        moves = {m["file"]: m for m in job["result"]["moves"]}
+        self.assertEqual(moves["a.pdf"]["folder"], "Documents")
+        self.assertEqual(moves["a.pdf"]["reason"], ".pdf files go to Documents")
+        self.assertEqual(moves["mystery.xyz"]["reason"], "no rule matched")
+        self.assertEqual(self.files(), ["a.pdf", "b.png", "mystery.xyz"])  # planning moves nothing
+
+        status, res = self.quiet("/api/apply", {"job": job["id"], "selected": ["a.pdf"]})
+        self.assertEqual(status, 200, res)
+        self.assertEqual(res["moved"], [{"file": "a.pdf", "to": "Documents/a.pdf"}])
+        self.assertEqual(self.files(), ["Documents/a.pdf", "b.png", "mystery.xyz"])
+        self.assertTrue(self.call("/api/state")[1]["can_undo"])
+
+        status, res = self.quiet("/api/undo", {})
+        self.assertEqual(status, 200, res)
+        self.assertEqual(res["restored"], ["a.pdf"])
+        self.assertEqual(self.files(), ["a.pdf", "b.png", "mystery.xyz"])
+        self.assertEqual(self.quiet("/api/undo", {})[0], 400)  # nothing left to undo
+
+    def test_the_browser_cannot_add_files_or_folders_to_the_plan(self):
+        make_files(self.target, ["a.pdf"])
+        (self.root / "secret.txt").write_text("outside the target")
+        self.start()
+        job = self.plan()
+        status, res = self.quiet(
+            "/api/apply", {"job": job["id"], "selected": ["../secret.txt", "nope.pdf"], "folder": "/etc"}
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("nothing selected", res["error"])
+        self.assertEqual(self.files(), ["a.pdf"])
+        self.assertTrue((self.root / "secret.txt").exists())
+
+    def test_a_plan_can_only_be_applied_once(self):
+        make_files(self.target, ["a.pdf"])
+        self.start()
+        job = self.plan()
+        self.assertEqual(self.quiet("/api/apply", {"job": job["id"], "selected": ["a.pdf"]})[0], 200)
+        status, res = self.quiet("/api/apply", {"job": job["id"], "selected": ["a.pdf"]})
+        self.assertEqual(status, 409)
+        self.assertIn("already applied", res["error"])
+
+    def test_files_changed_after_planning_are_skipped(self):
+        make_files(self.target, ["a.pdf", "b.png"])
+        self.start()
+        job = self.plan()
+        (self.target / "a.pdf").unlink()
+        status, res = self.quiet("/api/apply", {"job": job["id"], "selected": ["a.pdf", "b.png"]})
+        self.assertEqual(status, 200)
+        self.assertEqual(res["moved"], [{"file": "b.png", "to": "Images/b.png"}])
+
+    def test_bad_requests_are_rejected(self):
+        self.start()
+        self.assertEqual(self.call("/api/plan", {"mode": "rm -rf"})[0], 400)
+        self.assertEqual(self.call("/api/plan", {"mode": "agent", "instruction": "x" * 5000})[0], 400)
+        self.assertEqual(self.call("/api/jobs/nope")[0], 404)
+        self.assertEqual(self.call("/api/apply", {"job": "nope", "selected": []})[0], 404)
+        self.assertEqual(self.call("/api/nothing")[0], 404)
+        req = urllib.request.Request(self.base + "/api/plan", data=b"mode=rules", method="POST")
+        req.add_header(ui.TOKEN_HEADER, self.server.token)
+        req.add_header("Content-Type", "application/x-www-form-urlencoded")  # what a cross-site form would send
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(req, timeout=10)
+        self.assertEqual(ctx.exception.code, 415)
+
+    def test_agent_mode_needs_an_api_key(self):
+        make_files(self.target, ["a.pdf"])
+        env = {k: v for k, v in os.environ.items() if k not in ("GEMINI_API_KEY", "GOOGLE_API_KEY")}
+        with mock.patch.dict(os.environ, env, clear=True):
+            self.start()
+            self.assertFalse(self.call("/api/state")[1]["ai_available"])
+            status, res = self.call("/api/plan", {"mode": "agent"})
+        self.assertEqual(status, 400)
+        self.assertIn("GEMINI_API_KEY", res["error"])
+
+    def test_agent_plan_shows_tool_calls_and_rejections_and_moves_nothing(self):
+        make_files(self.target, ["a.pdf", "b.png"])
+        self.gemini = ScriptedGemini(
+            self,
+            [
+                [fn_call("list_files"), fn_call("list_folders")],
+                [fn_call("propose_moves", moves=[move("a.pdf", "Finance/2026", "tax form"), move("b.png", "/etc")])],
+                [{"text": "Filed the tax form."}],
+            ],
+        )
+        self.start()
+        job = self.plan("agent", "tax goes to Finance/2026")
+        self.assertEqual(job["status"], "done", job)
+        texts = [e["text"] for e in job["events"]]
+        self.assertIn("list_files() → 2 file(s)", texts)
+        self.assertIn("propose_moves(2) → 1 accepted, 1 rejected", texts)
+        rejected = next(e for e in job["events"] if e["text"].startswith("propose_moves"))
+        self.assertFalse(rejected["ok"])
+        self.assertIn("b.png: unsafe or invalid folder name", rejected["details"][0])
+        self.assertEqual(
+            job["result"]["moves"],
+            [{"file": "a.pdf", "folder": "Finance/2026", "reason": "tax form", "duplicate": False}],
+        )
+        self.assertEqual(job["result"]["unplanned"], ["b.png"])
+        self.assertEqual(job["result"]["summary"], "Filed the tax form.")
+        self.assertIn("tax goes to Finance/2026", json.dumps(self.gemini.requests[0]["contents"]))
+        self.assertEqual(self.files(), ["a.pdf", "b.png"])
+
+        self.assertEqual(self.quiet("/api/apply", {"job": job["id"], "selected": ["a.pdf", "b.png"]})[0], 200)
+        self.assertEqual(self.files(), ["Finance/2026/a.pdf", "b.png"])
+
+    def test_agent_error_is_reported_and_nothing_moves(self):
+        make_files(self.target, ["a.pdf"])
+        self.gemini = ScriptedGemini(self, [], error=RuntimeError("429 quota exceeded"))
+        self.start()
+        job = self.plan("agent")
+        self.assertEqual(job["status"], "error")
+        self.assertIn("429 quota exceeded", job["error"])
+        self.assertEqual(self.quiet("/api/apply", {"job": job["id"], "selected": ["a.pdf"]})[0], 409)
+        self.assertEqual(self.files(), ["a.pdf"])
+
+    def test_cli_starts_the_ui_with_the_target_and_rules(self):
+        with mock.patch.object(ui, "serve") as serve:
+            run([str(self.target), "--ui", "--port", "8123", "--no-browser"])
+        serve.assert_called_once_with(self.target, rules.DEFAULT_RULES, port=8123, open_browser=False)
+
+    def test_cli_rejects_ui_with_other_modes_and_bad_ports(self):
+        for args in (["--ui", "--watch"], ["--ui", "--agent"], ["--ui", "--port", "70000"]):
+            with self.subTest(args=args), mock.patch("sys.stderr", StringIO()), self.assertRaises(SystemExit):
+                cli.main([str(self.target), *args])
 
 
 if __name__ == "__main__":

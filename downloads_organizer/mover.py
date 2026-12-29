@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import shutil
 from collections import defaultdict
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
@@ -71,7 +72,15 @@ def blocking_file(target: Path, folder: str) -> Path | None:
     return None
 
 
-def execute(target: Path, plan: dict[Path, str], apply: bool) -> None:
+@dataclass
+class ExecuteResult:
+    moved: list[tuple[Path, Path]] = field(default_factory=list)  # (from, to) for every file moved
+    failed: int = 0
+    log_path: Path | None = None  # the undo log, if anything moved
+
+
+def execute(target: Path, plan: dict[Path, str], apply: bool) -> ExecuteResult:
+    result = ExecuteResult()
     log = MoveLog() if apply else None
     outcome: dict[Path, str] = {}
     failed = 0
@@ -107,17 +116,21 @@ def execute(target: Path, plan: dict[Path, str], apply: bool) -> None:
                 failed += 1
                 continue
             log.record(src, dest)
+            result.moved.append((src, dest))
             outcome[src] = folder
             print(f"[MOVED] '{src.name}' -> '{dest.relative_to(target)}'")
     finally:
         if log is not None:
             log.close()
             if log.count:
+                result.log_path = log.path
                 print(f"\nUndo log: {log.path}\nTo revert: downloads-organizer --undo '{log.path}'")
 
     summarise(outcome, failed)
     if not apply:
         print("\nDry run only. Re-run with --apply to move files.")
+    result.failed = failed
+    return result
 
 
 def summarise(outcome: dict[Path, str], failed: int = 0) -> None:
@@ -148,7 +161,9 @@ def remove_empty_folders(folders: set[Path], stop_at: set[Path]) -> None:
         print(f"[CLEANED] removed empty folder {folder.name}")
 
 
-def undo(log_file: Path) -> None:
+def undo(log_file: Path) -> list[Path]:
+    """Move files back. Returns the original paths that were restored."""
+    restored: list[Path] = []
     folders: set[Path] = set()
     stop_at: set[Path] = set()
     for m in reversed(read_log(log_file)):
@@ -167,6 +182,8 @@ def undo(log_file: Path) -> None:
             print(f"[CONFLICT] {dest} already exists, leaving {src} in place")
             continue
         shutil.move(str(src), str(dest))
+        restored.append(dest)
         print(f"[RESTORED] {dest.name}")
 
     remove_empty_folders(folders, stop_at)
+    return restored

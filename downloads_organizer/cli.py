@@ -6,7 +6,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import __version__, agent, duplicates, launchagent, paths, watcher
+from . import __version__, agent, duplicates, launchagent, paths, ui, watcher
 from .cleanup import trash_duplicates
 from .files import list_candidate_files
 from .mover import execute, undo
@@ -67,11 +67,16 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--uninstall-watcher", action="store_true", help="macOS: stop and remove the background watcher"
     )
+    parser.add_argument(
+        "--ui", action="store_true", help="open the organizer in your browser (local only; you review, then Apply)"
+    )
+    parser.add_argument("--port", type=int, default=0, help="with --ui: port to use (default: any free port)")
+    parser.add_argument("--no-browser", action="store_true", help="with --ui: print the link instead of opening it")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     args = parser.parse_args(argv)
     duplicates._hash_cache.clear()  # files may have changed since a previous call in the same process
 
-    modes = ["agent", "watch", "report", "trash_duplicates", "undo", "install_watcher", "uninstall_watcher"]
+    modes = ["agent", "watch", "report", "trash_duplicates", "undo", "install_watcher", "uninstall_watcher", "ui"]
     chosen = [m for m in modes if getattr(args, m) not in (None, False)]
     if len(chosen) > 1:
         parser.error("use only one of: " + ", ".join("--" + m.replace("_", "-") for m in chosen))
@@ -79,6 +84,8 @@ def main(argv: list[str] | None = None) -> None:
         parser.error("--agent uses Gemini, so it can't be combined with --no-ai")
     if args.settle <= 0:
         parser.error("--settle must be more than 0 seconds")
+    if not 0 <= args.port <= 65535:
+        parser.error("--port must be between 0 and 65535")
 
     if args.uninstall_watcher:
         launchagent.uninstall()
@@ -99,6 +106,10 @@ def main(argv: list[str] | None = None) -> None:
     target = Path(args.target).expanduser().resolve()
     if not target.is_dir():
         sys.exit(f"Not a directory: {target}")
+
+    if args.ui:
+        ui.serve(target, rules, port=args.port, open_browser=not args.no_browser)
+        return
 
     if args.report is not None:
         report(target, args.report, rules)

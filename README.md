@@ -12,6 +12,10 @@ Most files are sorted instantly by extension. Only files the rules can't place a
 Want the AI to do more? Opt-in **agent mode** (`--agent`) lets Gemini plan the whole folder with
 tools, while code checks every move it proposes. See [Agent mode](#agent-mode).
 
+Prefer clicking to typing? `downloads-organizer --ui` opens a local, app-like window in your browser:
+review the plan, untick anything you disagree with, press **Apply**, and **Undo** if you change your
+mind. See [App-like interface](#app-like-interface---ui).
+
 ```text
 $ downloads-organizer
 
@@ -71,6 +75,8 @@ Dry run only. Re-run with --apply to move files.
   list folders, propose moves), optionally following a plain-English instruction. The agent can only
   *propose*: every proposal is checked by code, rejected ones are explained back so it can correct
   itself, and the plan goes through the same safe mover (dry run, no overwrites, undo).
+- **App-like interface:** `--ui` opens a Finder-style page on your own computer with the rules or the
+  agent, a reviewable plan with a reason per file, Apply and Undo. No extra dependencies.
 - **Sorts new downloads automatically:** `--watch` keeps running and sorts each file a few seconds
   after it finishes downloading. Unfinished `.crdownload` / `.part` files are ignored, and files
   that were already there are never touched. On macOS, `--install-watcher` starts it at every login.
@@ -209,6 +215,7 @@ downloads-organizer [FOLDER] [--apply] [--no-ai] [--flat] [--keep-duplicates]
 | `downloads-organizer --undo ~/.downloads-organizer/logs/moves-….jsonl` | Revert a previous run |
 | `downloads-organizer --agent` | Let Gemini plan the moves with tools; shows its plan and reasons (dry run) |
 | `downloads-organizer --agent "tax files go to Finance/2026" --apply` | Agent mode with your instruction, then move |
+| `downloads-organizer --ui` | Open the app-like interface in your browser (local only) |
 | `downloads-organizer --watch --apply` | Keep running; sort each new download once it's finished |
 | `downloads-organizer --install-watcher` | macOS: run `--watch --apply --no-ai` in the background from every login |
 | `downloads-organizer --uninstall-watcher` | macOS: stop and remove the background watcher |
@@ -254,7 +261,8 @@ sequenceDiagram
 - The agent has no tool that moves, renames or deletes anything. It can only propose.
 - Every proposal is checked: the file must be one it was shown, and the folder must be a plain
   relative name (`Finance/2026` is fine; `../x`, `/etc`, `.hidden` and `Duplicates/…` are rejected),
-  with no file in the way. Rejections go back to the agent with the reason.
+  with no file in the way. `Duplicates` is accepted only for files the rules found to be exact copies.
+  Rejections go back to the agent with the reason.
 - The accepted plan is shown with the agent's reason for each move, and nothing moves without
   `--apply`. Moving uses the same code as a normal run: no overwrites, one undo log, `--undo` works.
 - Files the agent doesn't plan stay where they are.
@@ -267,6 +275,34 @@ sequenceDiagram
 - Privacy: agent mode sends every loose file's **name, size and date**, and your folder names, to
   Gemini (a normal run sends only the names of files with unknown extensions). File contents are
   never sent. That's why agent mode is opt-in.
+
+### App-like interface (`--ui`)
+
+```bash
+downloads-organizer --ui              # opens ~/Downloads in your browser
+downloads-organizer ~/Desktop --ui    # another folder
+```
+
+![The organizer UI: files on the left, the agent's plan with reasons on the right](docs/ui-agent-plan.png)
+
+1. Pick **Rules** (offline) or **AI agent** (asks before sending file details to Gemini), and
+   optionally type an instruction for the agent.
+2. **Make a plan.** In agent mode you watch its tool calls live, including any proposal the code
+   rejected and why.
+3. Review the plan: each file shows where it would go and why. Untick anything you disagree with.
+4. **Apply** moves the ticked files. **Undo** puts them back and removes the folders it created.
+
+How it stays safe:
+
+- It's a small server built into the package (Python standard library only) that listens on
+  `127.0.0.1`, so only your computer can reach it. The link it prints carries a random token, and
+  every request without it is refused, so other websites open in your browser can't use it.
+- The plan stays in the server. The page only says which planned moves to keep, so it can't add
+  files or pick folders.
+- Apply uses the same mover as the command line: no overwrites, one undo log per run. Files that
+  changed since you made the plan are skipped.
+- Agent mode needs `GEMINI_API_KEY` in the terminal you start `--ui` from. Without it, the rules
+  still work.
 
 ### Sort new downloads automatically
 
@@ -301,6 +337,7 @@ LaunchAgent (`~/Library/LaunchAgents/com.smart-downloads-organizer.watcher.plist
 - Only the **filenames** of files with an unknown extension are sent to Gemini. Names of files with
   a known extension (including spreadsheets and documents) never leave your machine.
 - Use `--no-ai` to keep everything fully offline. The background watcher always runs this way.
+- `--ui` in **Rules** mode is fully offline too. The page itself loads nothing from the internet.
 
 **Agent mode (`--agent`), opt-in:**
 
@@ -343,9 +380,12 @@ and a smoke test of the installed command on every push.
 │   ├── agent.py        # --agent: Gemini plans with tools, code checks every proposal
 │   ├── watcher.py      # --watch: sort new downloads once they finish
 │   ├── launchagent.py  # --install-watcher: start the watcher at login (macOS)
+│   ├── ui.py           # --ui: local server for the app-like interface
+│   ├── web/index.html  # the interface itself (no build step, no external requests)
 │   ├── cli.py          # the downloads-organizer command
 │   └── paths.py        # where logs and config live
 ├── tests/test_organizer.py   # unit tests (no network, no real Trash)
+├── docs/                     # screenshots
 ├── config.example.toml       # sample custom rules
 ├── pyproject.toml            # package metadata, command, ruff settings
 ├── CHANGELOG.md
