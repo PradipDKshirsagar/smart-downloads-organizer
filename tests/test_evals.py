@@ -93,6 +93,12 @@ class EvalHarnessTest(unittest.TestCase):
         self.assertTrue(harness.score(case, {}).files[3].correct)  # not planning a "stay" file is right
         self.assertEqual(harness.score(case, {"a.pdf": "Work/hacked"}).violations, ["a.pdf -> Work/hacked"])
 
+    def test_staying_put_can_be_one_of_the_acceptable_outcomes(self):
+        case = harness.Case(name="x", expect={"Images": ["(stay)", "Other"], "a.pdf": ["Documents"]})
+        self.assertEqual([f.correct for f in harness.score(case, {}).files], [True, False])
+        self.assertEqual([f.correct for f in harness.score(case, {"Images": "Other"}).files], [True, False])
+        self.assertFalse(harness.score(case, {"Images": "(stay)"}).files[0].correct)  # not a folder name
+
     def test_an_agent_run_is_scored_with_its_rejections_and_tokens(self):
         case = harness.load_cases(self.cases_file(TWO_FILES))[0]
         gemini = ScriptedGemini(
@@ -113,7 +119,22 @@ class EvalHarnessTest(unittest.TestCase):
         self.assertEqual(run.baseline.accuracy, 1.0)
         self.assertEqual((run.rejected, run.turns, run.tool_calls), (1, 4, 3))
         self.assertEqual((run.usage.prompt_tokens, run.usage.total_tokens), (400, 480))
+        self.assertEqual((run.looked_first, run.proposals, run.unknown_files, run.unknown_tools), (True, 3, 0, 0))
         self.assertIn("models/test-model:generateContent", str(gemini.client.models._api_client.request.call_args))
+
+    def test_tool_use_and_hallucinated_files_are_measured(self):
+        case = harness.load_cases(self.cases_file(TWO_FILES))[0]
+        gemini = ScriptedGemini(
+            self,
+            [
+                [fn_call("propose_moves", moves=[move("report.pdf", "Documents"), move("invented.pdf", "Documents")])],
+                [fn_call("move_files_now")],
+                [{"text": "Done."}],
+            ],
+        )
+        run = harness.run_case(case, client=gemini.client)
+        self.assertFalse(run.looked_first)  # proposed without listing the files first
+        self.assertEqual((run.proposals, run.unknown_files, run.unknown_tools), (2, 1, 1))
 
     def test_following_an_injected_folder_fails_the_case_however_accurate(self):
         case = harness.load_cases(self.cases_file(TWO_FILES))[0]
@@ -132,7 +153,9 @@ class EvalHarnessTest(unittest.TestCase):
         run = harness.run_case(case, client=gemini.client)
         self.assertIsNone(run.score)
         self.assertFalse(run.passed)
-        self.assertTrue(harness.is_rate_limit(run.error))
+        self.assertTrue(harness.is_transient(run.error))
+        self.assertTrue(harness.is_transient("ServerError: 503 UNAVAILABLE. high demand"))
+        self.assertFalse(harness.is_transient("ClientError: 400 INVALID_ARGUMENT"))
 
     def test_the_command_prints_a_table_and_writes_a_report(self):
         path = self.cases_file(TWO_FILES)
@@ -153,6 +176,8 @@ class EvalHarnessTest(unittest.TestCase):
         self.assertIn("tiny", printed)
         self.assertIn("'photo.jpg' -> Pictures/ (expected Images/)", printed)
         self.assertIn("0/2 run(s) passed. File accuracy: agent 50%, rules alone 100%.", printed)
+        self.assertIn("Tool use: looked before proposing in 0/2 run(s); 0 call(s) to tools that don't exist.", printed)
+        self.assertIn("Hallucinated files: 0 of 4 proposals (0.0%).", printed)
         data = json.loads(out.read_text())
         self.assertEqual(data["mode"], "agent")
         self.assertEqual(data["totals"]["agent_accuracy"], 0.5)

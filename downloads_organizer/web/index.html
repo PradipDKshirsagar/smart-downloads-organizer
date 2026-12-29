@@ -420,7 +420,10 @@ function renderMoves(body) {
     }
   }
   if (r.unplanned.length) body.appendChild(el("div", "note", `Staying where they are: ${r.unplanned.join(", ")}`));
-  if (r.tool_calls !== undefined) body.appendChild(el("div", "footnote", `${r.turns} model turn(s), ${r.tool_calls} tool call(s)`));
+  if (r.tool_calls !== undefined) {
+    const cost = (r.tokens ? ` · ${r.tokens.toLocaleString()} tokens` : "") + (r.seconds !== undefined ? ` · ${r.seconds.toFixed(1)} s` : "");
+    body.appendChild(el("div", "footnote", `${r.turns} model turn(s), ${r.tool_calls} tool call(s)${cost}`));
+  }
 }
 
 function refreshSelection() { const scroll = $("plan-body").scrollTop; renderFiles(); renderDest(); renderSidebar(); renderPlan(); $("plan-body").scrollTop = scroll; }

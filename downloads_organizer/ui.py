@@ -25,7 +25,7 @@ from importlib import resources
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import __version__, agent, duplicates
+from . import __version__, agent, duplicates, paths
 from .files import list_candidate_files
 from .mover import execute, undo
 from .planner import plan_moves
@@ -169,7 +169,15 @@ class App:
         )
         plan = result.session.plan
         reasons = {f: p.reason for f, p in result.session.proposals.items()}
-        extra = {"turns": result.turns, "tool_calls": result.session.tool_calls, "finished": result.finished}
+        result.trace.save(paths.LOG_DIR / "traces")
+        stats = result.trace.summary()
+        extra = {
+            "turns": result.turns,
+            "tool_calls": result.session.tool_calls,
+            "finished": result.finished,
+            "tokens": stats["total_tokens"],
+            "seconds": stats["seconds"],
+        }
         self._finish(job, files, plan, reasons, summary=result.summary, extra=extra)
 
     def _finish(self, job, files, plan, reasons, summary, extra) -> None:

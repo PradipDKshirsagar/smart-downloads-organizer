@@ -5,6 +5,20 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Tracing for agent runs: latency and tokens for every model turn, duration and outcome of every
+  tool call. Runs end with their cost (`· 2,900 tokens · 4.1 s`) in the CLI and the UI, and save a
+  trace in `~/.downloads-organizer/logs/traces/`. Traces hold counts, never file or folder names.
+- `--trace-report [FILE]`: a per-turn breakdown of the last (or a given) agent run.
+- Optional OpenTelemetry spans (`pip install ".[otel]"`, then run under `opentelemetry-instrument`).
+- Evaluation: 15 more cases (25 in all) and new metrics from the trace: tool use (listed the files
+  before proposing), hallucinated file names, and calls to tools that don't exist. Expectations can
+  include `"(stay)"` when leaving a file in place is also fine.
+
+### Fixed
+- The evaluation retries Gemini's `503 UNAVAILABLE` ("high demand") errors like rate limits,
+  instead of counting them as failed runs.
+
 ## [0.6.0] - 2026-12-29
 
 ### Added

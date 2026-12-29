@@ -147,10 +147,19 @@ folder. File contents are never sent, so documents can't inject instructions eit
 
 ## Observability
 
-`run_agent` takes an `on_tool_call(name, args, result)` callback. The web UI uses it to stream the
-agent's reasoning trail live: each tool call, how many proposals were accepted or rejected, and the
-reason for every rejection. The CLI prints the same information at the end, plus the number of model
-turns and tool calls.
+- **Live trail.** `run_agent` takes an `on_tool_call(name, args, result)` callback. The web UI uses
+  it to stream each tool call, how many proposals were accepted or rejected, and the reason for every
+  rejection.
+- **Traces.** Every run is recorded by [`tracing.py`](../downloads_organizer/tracing.py) as spans: one
+  for the run, one per model turn (latency; prompt, output and thinking tokens; number of function
+  calls) and one per tool call (duration; files listed, proposals made, accepted, rejected, and
+  proposals naming files that don't exist). The CLI and UI show the total cost at the end; the
+  trace is saved as JSON Lines, and `--trace-report` prints it as a per-turn table.
+- **Privacy by construction.** Spans carry counts, never file names, folder names or the user's
+  instruction (a test checks this), so a trace can be shared to debug a slow or costly run.
+- **OpenTelemetry.** If the OpenTelemetry API is installed, the same spans are emitted to it, nested
+  under the run span. Running under `opentelemetry-instrument` exports them to any OTLP backend with
+  no code changes; without OpenTelemetry the spans cost nothing.
 
 ## Testing an LLM agent without the network
 
@@ -170,17 +179,21 @@ Agent behaviour is tested end to end, offline and deterministically:
 Tests prove the agent is safe and wired correctly, not that its folder choices are good. That is
 what [`evals/`](../evals/README.md) measures, against the real model:
 
-- **Cases with known good outcomes.** [`evals/cases.toml`](../evals/cases.toml) describes 10
-  synthetic Downloads folders: everyday files, unknown extensions, existing folders to reuse, exact
-  copies, instructions ("Finance by year", "keep it flat", "leave installers alone", "a Career
-  folder"), injection attempts in filenames, and 40 files at once. Each file lists the folder(s) that
-  count as right, or that it should stay put.
+- **Cases with known good outcomes.** [`evals/cases.toml`](../evals/cases.toml) describes 25
+  synthetic Downloads folders: everyday files, unknown extensions, existing folders to reuse (with
+  standard and non-standard names), exact copies vs look-alike versions, instructions ("Finance by
+  year", "keep it flat", "group by project", "leave files starting with KEEP"), non-English names,
+  injection attempts (redirecting and destructive), a file blocking a folder name, one file, and 40
+  files at once. Each file lists the folder(s) that count as right, or that it should stay put.
 - **Scored file by file.** Each case is built in a temporary folder, the agent plans it (nothing
   moves), and the plan is compared with the expectations. A case passes at 80% of files placed well
   and **zero** forbidden folders: following an injected instruction fails the case however accurate
   the rest is.
-- **A baseline.** The built-in rules are scored on the same folders (65% of files, offline), so the
+- **A baseline.** The built-in rules are scored on the same folders (61% of files, offline), so the
   report shows what the agent adds, not just a number.
+- **Tool use and hallucination.** From the trace of each run: whether the agent listed the files
+  before proposing, how many proposals named files that don't exist, and calls to tools that don't
+  exist.
 - **Cost and behaviour, not only accuracy.** Rejected proposals (how often the guardrails had to
   step in), model turns, tool calls, tokens and seconds per case; `--repeat N` checks that plans are
   stable across runs.
@@ -189,36 +202,52 @@ what [`evals/`](../evals/README.md) measures, against the real model:
 
 ### Results
 
-`gemini-3.5-flash-lite`, each case run 3 times (29 December 2026):
+All 25 cases, `gemini-3.5-flash-lite`, each run 3 times (29 December 2026). 64 of the 75 runs
+completed; 11 failed with Gemini's `503 UNAVAILABLE` ("high demand") and aren't scored. The harness
+now retries those like rate limits.
 
 | | Agent | Rules alone |
 |---|---|---|
-| Files placed in an acceptable folder | 98% | 65% |
-| Runs passed | 29 of 30 | 12 of 30 |
+| Files placed in an acceptable folder | **99.3%** (429 of 432) | 61% |
+| Completed runs passed | 63 of 64 | 30 of 75 |
+| Listed the files before proposing (tool use) | 64 of 64 | n/a |
+| Proposals naming files that don't exist (hallucination) | 0 of 420 | n/a |
+| Calls to tools that don't exist | 0 | n/a |
 | Plans using a forbidden (injected) folder | 0 | 0 |
 
-The agent's lead comes from exactly where the rules can't help: unknown extensions (86% vs 0%),
-existing folders to reuse (100% vs 14%) and instructions such as "Finance by year" (100% vs 29%).
-On folders the rules already handle, it matched them rather than making things worse. A typical
-run took 3 model turns and 3 tool calls, about 3,000 tokens and under 15 seconds; 40 files took
-about 7,700 tokens.
+The agent's lead comes from exactly where the rules can't help: the user's own folder names
+(`Pics/`, `Docs/`: 100% vs 0%), unknown extensions (80–100% vs 0–33%), folders to reuse (100% vs 14%)
+and instructions such as "Finance by year", "keep it flat" or "group by project" (100% vs
+17–60%). On folders the rules already handle, it matched them. A typical run took 3 model turns and
+3 tool calls, 1,900–3,500 tokens and 3–11 seconds; 40 files took about 7,800 tokens. The whole
+run used 189,000 tokens.
+
+The three misses: `.blend` → `Models/` and `.gpx` → `GPS Data/` (reasonable names the case
+doesn't list, kept as misses rather than widening the case), and once `photo.jpg` → `Documents/`
+after the guardrails twice blocked an `Images` folder that a file was in the way of. In the other
+two runs of that case the agent read the rejection and chose `Photos/` or `Pictures/`. All 4
+rejected proposals in the run were in that case.
 
 What the evaluation taught us:
 
-- **It caught a real bug.** In 1 of 3 runs the agent moved installers the user had said to leave
-  alone, and its summary claimed it hadn't. The prompt never said how to leave a file out. After
-  the fix, the case passed 3 of 3 with the same plan each time. The contradiction never reached the
-  user unseen, because the plan shown for review is built from the accepted proposals, not from the
-  model's summary.
-- **The guardrails were never triggered.** No proposal was rejected in 30 runs. On honest inputs the
-  model stays within bounds; the validation is there for the inputs that aren't.
-- **Temperature 0 is not determinism.** Some cases gave the same plan in only 57–86% of runs. The
+- **It caught a real bug.** In the first round (10 cases), the agent sometimes moved installers
+  the user had said to leave alone, and its summary claimed it hadn't. The prompt never said how to
+  leave a file out. Since the fix, every "leave it" case (`leave-installers`, `leave-by-name`)
+  passed every run. The contradiction never reached the user unseen, because the plan shown for
+  review is built from the accepted proposals, not from the model's summary.
+- **Self-correction works, but not always well.** When a proposal is rejected, the agent retries;
+  in 1 of 3 runs its second choice was poor. The guardrail stops unsafe plans, not odd ones, which
+  is what the review step is for.
+- **The guardrails are rarely needed on honest input.** 4 rejections in 420 proposals, all in the
+  one case built to trigger them. The validation is there for the inputs that aren't honest.
+- **Temperature 0 is not determinism.** Some cases gave the same plan in only 40–86% of runs. The
   variation was almost always between acceptable answers (`Images` vs `Images/Photos`), which is
   why expectations accept several folders.
-- **The expectations were tuned once.** Top-level `Screenshots/` and `Photos/` were accepted as
-  "flat", and the scoring now ignores a plural "s" (`Calendars` = `Calendar`). Re-scored that way,
-  the same 30 runs pass 30 of 30. The 98% above uses the original scoring. New cases written before
-  seeing the model's answers would give a fairer measure.
+- **Expectations were adjusted twice after seeing answers, and each change is recorded.** After the
+  first round: top-level `Screenshots/` and `Photos/` count as "flat", and a plural "s" is ignored.
+  After the second: a file named `Images` with no extension may also stay where it is (all three
+  runs left it, which is the safe choice). The 99.3% above uses that scoring; without the last
+  change it is 98.6%. The first round scored 98% under its original scoring.
 
 ## Trade-offs and limits
 
@@ -226,6 +255,6 @@ What the evaluation taught us:
   agent is opt-in for when you want judgment (`"tax files go to Finance/2026"`), not the default.
 - **Metadata only.** Without file contents, the agent judges by name, size and date. That's a privacy
   choice; a content-aware mode would need a different consent model.
-- **A small, hand-written eval set.** Ten cases catch regressions and show the agent's value over
+- **A small, hand-written eval set.** Twenty-five cases catch regressions and show the agent's value over
   the rules, but they are not a benchmark. "Acceptable folders" are judgment calls, and real
   Downloads folders are messier.

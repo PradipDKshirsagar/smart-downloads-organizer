@@ -19,6 +19,7 @@ from .ai import MODEL, make_client
 from .mover import blocking_file
 from .planner import plan_moves
 from .rules import DEFAULT_RULES, DUPLICATES, ConfigError, Rules, _check_folder_name
+from .tracing import Trace
 
 MAX_TURNS = 25  # model round-trips before we stop and keep whatever was planned
 MAX_REASON = 200
@@ -209,6 +210,7 @@ class AgentResult:
     turns: int
     finished: bool  # False if we stopped at MAX_TURNS
     usage: Usage = field(default_factory=Usage)
+    trace: Trace = field(default_factory=Trace)
 
 
 def run_agent(
@@ -237,23 +239,53 @@ def run_agent(
         request += f"\n\nThe user's instructions (follow them where they make sense):\n{instruction.strip()}"
     contents = [types.Content(role="user", parts=[types.Part(text=request)])]
     usage = Usage()
+    trace = Trace(model=model)
 
-    for turn in range(1, max_turns + 1):
-        response = client.models.generate_content(model=model, contents=contents, config=config)
-        usage.add(response.usage_metadata)
-        calls = response.function_calls or []
-        if not calls:
-            return AgentResult(session, _text_of(response), turn, finished=True, usage=usage)
-        contents.append(response.candidates[0].content)
-        results = []
-        for c in calls:
-            result = session.call(c.name, c.args)
-            if on_tool_call is not None:
-                on_tool_call(c.name, dict(c.args or {}), result)
-            results.append(types.Part.from_function_response(name=c.name, response=result))
-        contents.append(types.Content(role="user", parts=results))
+    with trace.span("run", "agent", files=len(files), instruction=bool(instruction.strip())) as run:
+        for turn in range(1, max_turns + 1):
+            with trace.span("model", "generate_content", turn=turn) as step:
+                response = client.models.generate_content(model=model, contents=contents, config=config)
+                before = Usage(**vars(usage))
+                usage.add(response.usage_metadata)
+                for key in vars(usage):
+                    step[key] = getattr(usage, key) - getattr(before, key)
+                calls = response.function_calls or []
+                step["function_calls"] = len(calls)
+            if not calls:
+                run["finished"] = True
+                return AgentResult(session, _text_of(response), turn, True, usage, trace)
+            contents.append(response.candidates[0].content)
+            results = []
+            for c in calls:
+                with trace.span("tool", c.name or "?", turn=turn) as tool:
+                    result = session.call(c.name, c.args)
+                    tool.update(_tool_stats(c.name, c.args, result))
+                if on_tool_call is not None:
+                    on_tool_call(c.name, dict(c.args or {}), result)
+                results.append(types.Part.from_function_response(name=c.name, response=result))
+            contents.append(types.Content(role="user", parts=results))
+        run["finished"] = False
+    return AgentResult(session, "", max_turns, False, usage, trace)
 
-    return AgentResult(session, "", max_turns, finished=False, usage=usage)
+
+def _tool_stats(name: str | None, args: dict | None, result: dict) -> dict:
+    """Counts for the trace. Deliberately no file or folder names."""
+    if "error" in result:
+        return {"error": "unknown tool" if str(result["error"]).startswith("unknown tool") else "bad arguments"}
+    if name == "propose_moves":
+        moves = (args or {}).get("moves")
+        rejected = result.get("rejected", [])
+        return {
+            "proposed": len(moves) if isinstance(moves, list) else 0,
+            "accepted": len(result.get("accepted", [])),
+            "rejected": len(rejected),
+            "unknown_files": sum(str(r.get("error", "")).startswith("no such file") for r in rejected),
+        }
+    if name == "list_files":
+        return {"count": result.get("count", 0)}
+    if name == "list_folders":
+        return {"count": len(result.get("folders", []))}
+    return {}
 
 
 def _text_of(response) -> str:
@@ -276,7 +308,7 @@ def describe(result: AgentResult, target: Path) -> str:
         lines.append(f"\n[WARN] The agent hit the {result.turns}-turn limit; only the moves above were planned.")
     if result.summary:
         lines.append(f"\nAgent's summary: {result.summary}")
-    lines.append(f"({result.turns} model turn(s), {s.tool_calls} tool call(s))")
+    lines.append(f"({result.turns} model turn(s), {s.tool_calls} tool call(s)) · {result.trace.one_line()}")
     return "\n".join(lines)
 
 

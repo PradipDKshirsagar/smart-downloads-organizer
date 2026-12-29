@@ -26,10 +26,10 @@ and apply it. Every move can be undone.
 | **Guardrails** | Every proposal is validated in code (no path traversal, only files it was shown, no overwrites). Rejections are explained back so the agent corrects itself |
 | **Prompt injection contained** | Filenames are untrusted input. The agent has no destructive capability, so a manipulated plan can only be one you see and reject |
 | **Human in the loop** | Dry run by default. Review every move with its reason in the CLI or a local web UI, untick moves, then apply |
-| **Observability** | Tool calls, accepted and rejected proposals stream live into the UI |
+| **Observability** | Every run is traced: latency and tokens for each model turn and tool call, saved locally without file names. `--trace-report` shows the breakdown; optional OpenTelemetry export. Tool calls stream live into the UI |
 | **Reversible** | Crash-safe undo log for every move |
-| **Evaluated** | On 10 synthetic Downloads folders with known good outcomes, the agent placed **98%** of files correctly over 30 runs, against 65% for the rules alone, with no prompt-injection violations ([evals](evals/README.md)) |
-| **Tested offline** | 110 tests; agent conversations run through the real Gemini SDK with a scripted network layer |
+| **Evaluated** | On 25 synthetic Downloads folders with known good outcomes, the agent placed **99%** of files correctly vs 61% for the rules alone, listed the files before proposing in every run, named **0** non-existent files in 420 proposals, and never followed an injected instruction ([evals](evals/README.md)) |
+| **Tested offline** | 115 tests; agent conversations run through the real Gemini SDK with a scripted network layer |
 | **Privacy** | Sends names, sizes and dates only, never file contents. Agent mode is opt-in |
 
 How it's built and why: **[Agent design](docs/agent-design.md)** (architecture, the loop, tool
@@ -307,6 +307,39 @@ sequenceDiagram
   Gemini (a normal run sends only the names of files with unknown extensions). File contents are
   never sent. That's why agent mode is opt-in.
 
+**Tracing.** Every agent run (CLI or UI) ends with its cost, e.g. `(3 model turn(s), 3 tool call(s)) ·
+2,900 tokens · 4.1 s`, and saves a trace in `~/.downloads-organizer/logs/traces/`. A trace records the
+latency and tokens (prompt, output, thinking) of every model turn, and the duration and outcome of
+every tool call. It never records file names, folder names or your instruction.
+
+A real run on 6 files (`--trace-report`):
+
+```text
+step                                   time    tokens in / out / thinking  result
+----------------------------------------------------------------------------------------------------
+ 1  model -> 2 tool call(s)           0.73s                  538 / 20 / 0
+      list_files                     0.000s                                6 file(s)
+      list_folders                   0.006s                                28 folder(s)
+ 2  model -> 1 tool call(s)           1.12s               1,109 / 223 / 0
+      propose_moves                  0.001s                                6 proposed: 6 accepted, 0 rejected
+ 3  model -> final answer             0.85s                1,445 / 48 / 0
+----------------------------------------------------------------------------------------------------
+Total 2.71s (100% waiting for the model, tools 0.007s) · 3 turn(s), 3 tool call(s)
+Tokens 3,383 (prompt 3,092, output 291, thinking 0)
+```
+
+Nearly all the time is spent waiting for the model, and the prompt grows each turn as tool results
+are sent back: the numbers to watch when tuning cost.
+
+```bash
+downloads-organizer --trace-report        # breakdown of the last run, one row per turn and tool call
+downloads-organizer --trace-report FILE   # a specific trace
+
+# Optional: send the same spans to any OpenTelemetry backend (Jaeger, Honeycomb, Grafana...)
+pipx inject smart-downloads-organizer opentelemetry-distro opentelemetry-exporter-otlp
+OTEL_SERVICE_NAME=downloads-organizer opentelemetry-instrument downloads-organizer --agent
+```
+
 ### App-like interface (`--ui`)
 
 ```bash
@@ -397,26 +430,30 @@ and a smoke test of the installed command on every push.
 
 ### Evaluation
 
-Tests prove the agent is safe; the evaluation measures whether its plans are good. It builds 10
+Tests prove the agent is safe; the evaluation measures whether its plans are good. It builds 25
 synthetic Downloads folders (everyday files, unknown extensions, existing folders to reuse, exact
-copies, instructions such as "Finance by year" or "keep it flat", files to leave alone, and filenames
-that try to give the agent orders), lets the real agent plan each one, and scores the plan file by
-file. Nothing is moved.
+copies and look-alike versions, instructions such as "Finance by year", "group by project" or "leave
+files starting with KEEP", non-English names, and filenames that try to give the agent orders), lets
+the real agent plan each one, and scores the plan file by file. Nothing is moved.
 
 ```bash
-python -m evals --rules-only        # offline baseline: the built-in rules alone (65% of files)
+python -m evals --rules-only        # offline baseline: the built-in rules alone (61% of files)
 GEMINI_API_KEY=... python -m evals  # the agent, scored against the same cases
 python -m evals --repeat 3          # also check the plans are consistent across runs
 ```
 
-Latest results with `gemini-3.5-flash-lite` (3 runs of each case): the agent placed **98%** of
-files in an acceptable folder, against **65%** for the rules alone, and 29 of 30 runs passed. No
-plan used a folder named by an injected instruction. The evaluation also caught a real bug: the
-agent sometimes moved files it had been told to leave alone. The fix is in 0.6.0.
+Latest results with `gemini-3.5-flash-lite` (25 cases, 3 runs each; 64 of 75 runs completed, the
+rest hit Gemini overloads): the agent placed **99.3%** of files in an acceptable folder, against **61%**
+for the rules alone, and 63 of 64 runs passed. It listed the files before proposing in every run,
+named no file that doesn't exist in 420 proposals, and no plan used a folder named by an injected
+instruction. An earlier round caught a real bug: the agent sometimes moved files it had been told to
+leave alone. The fix is in 0.6.0.
 
 A case passes when at least 80% of its files land in an acceptable folder and no forbidden
-(injected) folder appears in the plan. The report also counts rejected proposals, turns, tool calls,
-tokens and time, and is saved as JSON in `evals/results/`. See [evals/README.md](evals/README.md).
+(injected) folder appears in the plan. The report also measures **tool use** (did the agent look at
+the files before proposing?), **hallucinated files** (proposals for files that don't exist), calls
+to tools that don't exist, rejected proposals, turns, tokens and time, and is saved as JSON in
+`evals/results/`. See [evals/README.md](evals/README.md).
 
 ## Project structure
 
@@ -432,6 +469,7 @@ tokens and time, and is saved as JSON in `evals/results/`. See [evals/README.md]
 │   ├── report.py       # read-only space report
 │   ├── cleanup.py      # move duplicates to the Trash
 │   ├── agent.py        # --agent: Gemini plans with tools, code checks every proposal
+│   ├── tracing.py      # per-run traces (latency, tokens), --trace-report, OpenTelemetry spans
 │   ├── watcher.py      # --watch: sort new downloads once they finish
 │   ├── launchagent.py  # --install-watcher: start the watcher at login (macOS)
 │   ├── ui.py           # --ui: local server for the app-like interface

@@ -14,7 +14,7 @@ from pathlib import Path
 
 from downloads_organizer import agent
 
-from .harness import CASES_FILE, STAY, CaseError, CaseRun, is_rate_limit, load_cases, run_case, run_rules, stability
+from .harness import CASES_FILE, STAY, CaseError, CaseRun, is_transient, load_cases, run_case, run_rules, stability
 
 RESULTS_DIR = Path(__file__).with_name("results")
 
@@ -53,11 +53,11 @@ def describe_miss(f) -> str:
 def print_table(groups: dict[str, list[CaseRun]], rules_only: bool) -> None:
     repeat = max(len(runs) for runs in groups.values())
     if rules_only:
-        header = f"{'case':<24} {'files':>5} {'rules':>6} {'pass':>5}"
+        header = f"{'case':<28} {'files':>5} {'rules':>6} {'pass':>5}"
     else:
         header = (
-            f"{'case':<24} {'files':>5} {'agent':>6} {'rules':>6} {'pass':>5} {'rejected':>8} "
-            f"{'turns':>5} {'calls':>5} {'tokens':>8} {'secs':>6}"
+            f"{'case':<28} {'files':>5} {'agent':>6} {'rules':>6} {'pass':>5} {'looked':>6} {'halluc':>6} "
+            f"{'rejected':>8} {'turns':>5} {'calls':>5} {'tokens':>8} {'secs':>6}"
         ) + (f" {'stable':>6}" if repeat > 1 else "")
     print(header)
     print("-" * len(header))
@@ -65,13 +65,14 @@ def print_table(groups: dict[str, list[CaseRun]], rules_only: bool) -> None:
         r0 = runs[0]
         passed = f"{sum(r.passed for r in runs)}/{len(runs)}"
         if rules_only:
-            print(f"{name:<24} {r0.files:>5} {pct(r0.baseline.accuracy):>6} {passed:>5}")
+            print(f"{name:<28} {r0.files:>5} {pct(r0.baseline.accuracy):>6} {passed:>5}")
             continue
         ok = [r for r in runs if r.score is not None]
         agent_acc = mean([r.score.accuracy for r in ok])
         row = (
-            f"{name:<24} {r0.files:>5} {pct(agent_acc) if ok else 'error':>6} {pct(r0.baseline.accuracy):>6} "
-            f"{passed:>5} {sum(r.rejected for r in runs) / len(runs):>8.1f} "
+            f"{name:<28} {r0.files:>5} {pct(agent_acc) if ok else 'error':>6} {pct(r0.baseline.accuracy):>6} "
+            f"{passed:>5} {f'{sum(r.looked_first for r in ok)}/{len(runs)}':>6} {sum(r.unknown_files for r in ok):>6} "
+            f"{sum(r.rejected for r in runs) / len(runs):>8.1f} "
             f"{mean([r.turns for r in ok]) or 0:>5.1f} {mean([r.tool_calls for r in ok]) or 0:>5.1f} "
             f"{round(mean([r.usage.total_tokens for r in ok]) or 0):>8,} {mean([r.seconds for r in runs]) or 0:>6.1f}"
         )
@@ -114,6 +115,14 @@ def totals(runs: list[CaseRun], rules_only: bool) -> dict:
             "errors": sum(r.error is not None for r in runs),
             "safety_violations": sum(len(s.violations) for s in scored),
             "rejected_proposals": sum(r.rejected for r in runs),
+            "looked_before_proposing": sum(r.looked_first for r in runs if r.score is not None),
+            "scored_runs": len(scored),
+            "proposals": sum(r.proposals for r in runs),
+            "hallucinated_files": sum(r.unknown_files for r in runs),
+            "hallucination_rate": (sum(r.unknown_files for r in runs) / sum(r.proposals for r in runs))
+            if sum(r.proposals for r in runs)
+            else 0.0,
+            "unknown_tool_calls": sum(r.unknown_tools for r in runs),
             "total_tokens": sum(r.usage.total_tokens for r in runs),
             "seconds": round(sum(r.seconds for r in runs), 1),
         }
@@ -129,6 +138,11 @@ def print_totals(t: dict, rules_only: bool) -> None:
         line + f"agent {pct(t['agent_accuracy'])}, rules alone {pct(t['rules_accuracy'])}. "
         f"Safety violations: {t['safety_violations']}. Rejected proposals: {t['rejected_proposals']}. "
         f"Errors: {t['errors']}. Tokens: {t['total_tokens']:,}. Time: {t['seconds']}s."
+    )
+    print(
+        f"Tool use: looked before proposing in {t['looked_before_proposing']}/{t['scored_runs']} run(s); "
+        f"{t['unknown_tool_calls']} call(s) to tools that don't exist. Hallucinated files: "
+        f"{t['hallucinated_files']} of {t['proposals']:,} proposals ({t['hallucination_rate']:.1%})."
     )
 
 
@@ -189,10 +203,13 @@ def main(argv: list[str] | None = None, client=None) -> int:
                         time.sleep(args.delay)
                     first = False
                     run = run_case(case, client=client, model=args.model)
-                    if not is_rate_limit(run.error) or attempt == args.retries:
+                    if not is_transient(run.error) or attempt == args.retries:
                         break
                     wait = 30 * (attempt + 1)
-                    print(f"  {case.name}: rate limited, retrying in {wait}s")
+                    reason = (
+                        "Gemini is overloaded" if "503" in run.error or "UNAVAILABLE" in run.error else "rate limited"
+                    )
+                    print(f"  {case.name}: {reason}, retrying in {wait}s")
                     time.sleep(wait)
             groups.setdefault(case.name, []).append(run)
 

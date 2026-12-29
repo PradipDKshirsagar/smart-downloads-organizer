@@ -1,3 +1,4 @@
+import importlib.util
 import json
 import os
 import plistlib
@@ -15,6 +16,13 @@ from pathlib import Path
 from unittest import mock
 
 from downloads_organizer import agent, ai, cli, duplicates, launchagent, mover, paths, rules, ui, watcher
+
+
+def has_module(name):
+    try:
+        return importlib.util.find_spec(name) is not None
+    except ModuleNotFoundError:  # the parent package isn't installed
+        return False
 
 
 def make_files(root: Path, names):
@@ -945,6 +953,96 @@ class AgentModeTest(TempFolderTest):
         self.assertEqual(listed, {"IMG_0042.HEIC": "Images/Photos", "q4-numbers.xlsx": "Spreadsheets"})
         self.assertEqual(seen["list_folders"]["folders"], ["Documents"])
         self.assertEqual(gemini.tool_results(2)["propose_moves"]["accepted"], ["IMG_0042.HEIC", "q4-numbers.xlsx"])
+
+    def test_every_turn_and_tool_call_is_traced_without_file_names(self):
+        make_files(self.target, ["secret-plans.pdf", "IMG_0042.HEIC"])
+        ScriptedGemini(
+            self,
+            [
+                [fn_call("list_files"), fn_call("list_folders")],
+                [
+                    fn_call(
+                        "propose_moves", moves=[move("secret-plans.pdf", "Documents"), move("ghost.pdf", "Documents")]
+                    )
+                ],
+                [fn_call("delete_everything")],
+                [{"text": "Done."}],
+            ],
+            usage={
+                "promptTokenCount": 100,
+                "candidatesTokenCount": 10,
+                "thoughtsTokenCount": 5,
+                "totalTokenCount": 115,
+            },
+        )
+        result = agent.run_agent(self.target, sorted(self.target.iterdir()), instruction="keep it private")
+        trace = result.trace
+
+        self.assertEqual([s.kind for s in trace.spans].count("model"), 4)
+        self.assertEqual(
+            [s.name for s in trace.of("tool")], ["list_files", "list_folders", "propose_moves", "delete_everything"]
+        )
+        model = trace.of("model")
+        self.assertEqual((model[0].attrs["function_calls"], model[0].attrs["prompt_tokens"]), (2, 100))
+        self.assertEqual(trace.of("tool")[0].attrs, {"turn": 1, "count": 2})
+        self.assertEqual(
+            trace.of("tool")[2].attrs, {"turn": 2, "proposed": 2, "accepted": 1, "rejected": 1, "unknown_files": 1}
+        )
+        self.assertEqual(trace.of("tool")[3].attrs["error"], "unknown tool")
+        summary = trace.summary()
+        self.assertEqual((summary["turns"], summary["tool_calls"], summary["total_tokens"]), (4, 4, 460))
+        self.assertEqual((summary["files"], summary["finished"]), (2, True))
+
+        saved = trace.save(self.root / "traces").read_text()
+        for private in ("secret-plans", "IMG_0042", "ghost", "keep it private", "Documents"):
+            self.assertNotIn(private, saved)
+
+    def test_the_cli_saves_a_trace_and_trace_report_shows_the_breakdown(self):
+        make_files(self.target, ["a.pdf"])
+        ScriptedGemini(
+            self,
+            [[fn_call("list_files")], [fn_call("propose_moves", moves=[move("a.pdf", "Documents")])]],
+            usage={"promptTokenCount": 1000, "candidatesTokenCount": 20, "totalTokenCount": 1020},
+        )
+        output = run([str(self.target), "--agent"])
+        self.assertIn("(3 model turn(s), 2 tool call(s)) · 3,060 tokens · ", output)
+        traces = list((self.root / "logs" / "traces").glob("agent-*.jsonl"))
+        self.assertEqual(len(traces), 1)
+        self.assertIn(f"Trace: {traces[0]}", output)
+
+        report = run(["--trace-report"])
+        self.assertIn(" 1  model -> 1 tool call(s)", report)
+        self.assertIn("list_files", report)
+        self.assertIn("1 proposed: 1 accepted, 0 rejected", report)
+        self.assertIn(" 3  model -> final answer", report)
+        self.assertIn("Tokens 3,060 (prompt 3,000, output 60, thinking 0)", report)
+        self.assertEqual(run(["--trace-report", str(traces[0])]), report)
+
+    def test_trace_report_before_any_agent_run(self):
+        with self.assertRaises(SystemExit) as e:
+            run(["--trace-report"])
+        self.assertIn("No agent trace yet", str(e.exception))
+
+    @unittest.skipUnless(has_module("opentelemetry.sdk"), "opentelemetry-sdk not installed")
+    def test_spans_go_to_opentelemetry_when_it_is_installed(self):
+        from opentelemetry import trace as otel
+        from opentelemetry.sdk.trace import TracerProvider
+        from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+        from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+        exporter = InMemorySpanExporter()
+        provider = TracerProvider()
+        provider.add_span_processor(SimpleSpanProcessor(exporter))
+        otel.set_tracer_provider(provider)
+        make_files(self.target, ["a.pdf"])
+        ScriptedGemini(self, [[fn_call("list_files")]])
+        agent.run_agent(self.target, [self.target / "a.pdf"])
+
+        names = [s.name for s in exporter.get_finished_spans()]
+        self.assertEqual(names, ["model.generate_content", "tool.list_files", "model.generate_content", "run.agent"])
+        run_span = exporter.get_finished_spans()[-1]
+        self.assertEqual(run_span.attributes["organizer.files"], 1)
+        self.assertEqual(exporter.get_finished_spans()[0].parent.span_id, run_span.context.span_id)
 
     def test_apply_moves_through_the_normal_mover_with_undo(self):
         make_files(self.target, ["tax_2026.pdf", "Finance/2026/tax_2026.pdf"])  # same name, different file

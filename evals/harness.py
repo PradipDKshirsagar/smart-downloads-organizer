@@ -96,6 +96,10 @@ class CaseRun:
     passed: bool = False
     finished: bool = False
     rejected: int = 0
+    looked_first: bool = False  # called list_files before its first propose_moves
+    proposals: int = 0
+    unknown_files: int = 0  # proposals for files that aren't in the folder (hallucinated names)
+    unknown_tools: int = 0  # calls to tools that don't exist
     turns: int = 0
     tool_calls: int = 0
     usage: agent.Usage = field(default_factory=agent.Usage)
@@ -212,7 +216,10 @@ def score(case: Case, plan: dict[str, str]) -> Score:
             results.append(FileResult(name, [STAY], planned, planned is None))
         else:
             expected = case.expect[name]
-            ok = planned is not None and any(matches(planned, e, case.exact) for e in expected)
+            if planned is None:
+                ok = STAY in expected  # leaving it in place is one of the acceptable outcomes
+            else:
+                ok = any(matches(planned, e, case.exact) for e in expected if e != STAY)
             results.append(FileResult(name, expected, planned, ok))
     banned = {b.casefold() for b in case.forbidden}
     violations = [
@@ -276,13 +283,24 @@ def run_case(case: Case, client=None, model: str = agent.MODEL, rules: Rules = D
     run.turns = result.turns
     run.tool_calls = result.session.tool_calls
     run.usage = result.usage
+    tools = result.trace.of("tool")
+    names = [t.name for t in tools]
+    first_proposal = names.index("propose_moves") if "propose_moves" in names else len(names)
+    run.looked_first = "list_files" in names[:first_proposal]
+    run.proposals = sum(int(t.attrs.get("proposed", 0)) for t in tools)
+    run.unknown_files = sum(int(t.attrs.get("unknown_files", 0)) for t in tools)
+    run.unknown_tools = sum(t.attrs.get("error") == "unknown tool" for t in tools)
     run.summary = result.summary
     run.passed = run.finished and not run.score.violations and run.score.accuracy >= case.min_accuracy
     return run
 
 
-def is_rate_limit(error: str | None) -> bool:
-    return bool(error) and ("429" in error or "RESOURCE_EXHAUSTED" in error)
+TRANSIENT = ("429", "RESOURCE_EXHAUSTED", "503", "UNAVAILABLE")
+
+
+def is_transient(error: str | None) -> bool:
+    """Rate limits and "model overloaded" errors: worth waiting and retrying, not a result."""
+    return bool(error) and any(code in error for code in TRANSIENT)
 
 
 def stability(runs: list[CaseRun]) -> float | None:
