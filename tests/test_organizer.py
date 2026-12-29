@@ -1030,6 +1030,11 @@ class AgentModeTest(TempFolderTest):
         run([str(self.target), "--agent", "tax and invoices go to Finance/2026"])
         self.assertIn("tax and invoices go to Finance/2026", json.dumps(gemini.requests[0]["contents"]))
 
+    def test_clients_pin_the_api_version(self):
+        with mock.patch("google.genai.Client") as client_class:
+            ai.make_client()
+        self.assertEqual(client_class.call_args.kwargs["http_options"].api_version, "v1beta")
+
     def test_file_contents_are_never_sent(self):
         self.write("notes.txt", b"my bank PIN is 4821")
         gemini = ScriptedGemini(self, [[fn_call("list_files")], [{"text": "done"}]])

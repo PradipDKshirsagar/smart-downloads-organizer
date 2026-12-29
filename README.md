@@ -1,7 +1,7 @@
 # Smart Downloads Organizer
 
 [![tests](https://github.com/PradipDKshirsagar/smart-downloads-organizer/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/PradipDKshirsagar/smart-downloads-organizer/actions/workflows/tests.yml)
-![Python](https://img.shields.io/badge/python-3.9%2B-blue)
+![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 A safe, fast command-line tool, with an optional app-like interface, that tidies a messy Downloads
@@ -157,7 +157,7 @@ folder = "Career"
 
 ## Getting started
 
-Requires Python 3.9 or newer. The easiest way to install it is with [pipx](https://pipx.pypa.io),
+Requires Python 3.10 or newer. The easiest way to install it is with [pipx](https://pipx.pypa.io),
 which puts the `downloads-organizer` command on your PATH in its own environment:
 
 ```bash

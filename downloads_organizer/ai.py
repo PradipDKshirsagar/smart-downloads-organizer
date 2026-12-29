@@ -8,6 +8,16 @@ from .rules import DEFAULT_RULES, OTHER
 
 MODEL = "gemini-3.5-flash-lite"
 AI_BATCH_SIZE = 100
+# google-genai 3.x defaults to the "v1" API; pin the endpoint this tool is built and tested against.
+API_VERSION = "v1beta"
+
+
+def make_client():
+    """A Gemini client. Reads GEMINI_API_KEY (or GOOGLE_API_KEY) from the environment."""
+    from google import genai
+    from google.genai import types
+
+    return genai.Client(http_options=types.HttpOptions(api_version=API_VERSION))
 
 
 class FileCategory(BaseModel):
@@ -17,11 +27,10 @@ class FileCategory(BaseModel):
 
 def classify_with_ai(filenames: list[str], folders: list[str] | None = None) -> dict[str, str]:
     """Ask Gemini to place unknown files into one of `folders`. Filenames only."""
-    from google import genai
     from google.genai import types
 
     folders = folders or DEFAULT_RULES.folders
-    client = genai.Client()
+    client = make_client()
     results: dict[str, str] = {}
 
     for i in range(0, len(filenames), AI_BATCH_SIZE):

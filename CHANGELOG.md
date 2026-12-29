@@ -5,6 +5,12 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- Requires Python 3.10 or newer (3.9 reached end of life in October 2025 and was no longer tested).
+- Works with google-genai 2.x and 3.x (3.x needs Python 3.11+). The Gemini API version is pinned to
+  `v1beta`, the endpoint the tool was tested on, because google-genai 3.x changed its default to `v1`.
+- CI uses `actions/checkout` and `actions/setup-python` v7 (Node 24).
+
 ## [0.5.0] - 2026-12-29
 
 ### Added

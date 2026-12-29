@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from .ai import MODEL
+from .ai import MODEL, make_client
 from .mover import blocking_file
 from .planner import plan_moves
 from .rules import DEFAULT_RULES, DUPLICATES, ConfigError, Rules, _check_folder_name
@@ -200,11 +200,10 @@ def run_agent(
     on_tool_call=None,
 ) -> AgentResult:
     """Run the conversation. `on_tool_call(name, args, result)` is called after every tool call."""
-    from google import genai
     from google.genai import types
 
     session = AgentSession(target, files, rules)
-    client = client or genai.Client()
+    client = client or make_client()
     config = types.GenerateContentConfig(
         system_instruction=SYSTEM_PROMPT,
         tools=[types.Tool(function_declarations=[types.FunctionDeclaration(**d) for d in TOOL_DECLARATIONS])],
