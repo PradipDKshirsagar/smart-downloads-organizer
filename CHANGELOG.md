@@ -13,6 +13,12 @@ and the project uses [semantic versioning](https://semver.org/).
   run offline.
 - The agent records the tokens Gemini reports for each run, and `run_agent` takes a `model` argument.
 
+### Fixed
+- Found by the evaluation: the agent sometimes moved files the instruction said to leave alone (and
+  its summary said it hadn't). The prompt now says how to leave files out, and that the summary must
+  match the accepted proposals. The plan you review always came from code, not from the summary.
+- No more "non-text parts in the response: ['thought_signature']" warnings with newer Gemini models.
+
 ### Changed
 - Requires Python 3.10 or newer (3.9 reached end of life in October 2025 and was no longer tested).
 - Works with google-genai 2.x and 3.x (3.x needs Python 3.11+). The Gemini API version is pinned to

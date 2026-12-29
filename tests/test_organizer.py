@@ -894,6 +894,20 @@ class AgentModeTest(TempFolderTest):
         super().setUp()
         self.target = self.target.resolve()
 
+    def test_the_summary_is_only_the_reply_text_without_thoughts(self):
+        make_files(self.target, ["a.pdf"])
+        ScriptedGemini(
+            self,
+            [
+                [
+                    {"text": "thinking about folders", "thought": True},
+                    {"text": "Planned nothing.", "thoughtSignature": "c2lnbmF0dXJl"},
+                ]
+            ],
+        )
+        result = agent.run_agent(self.target, [self.target / "a.pdf"])
+        self.assertEqual(result.summary, "Planned nothing.")
+
     def test_agent_looks_plans_and_the_plan_is_only_previewed(self):
         make_files(self.target, ["IMG_0042.HEIC", "q4-numbers.xlsx", "Documents/old.pdf"])
         gemini = ScriptedGemini(

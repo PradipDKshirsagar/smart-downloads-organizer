@@ -31,12 +31,14 @@ Work like this:
 1. Call list_files and list_folders.
 2. Decide a folder for every file. Each file comes with `rule_suggestion`, the folder fixed rules would
    pick. Use it unless the filename clearly calls for something better. Keep suggestions of
-   "Duplicates" as they are: those files are exact copies of another file.
+   "Duplicates" as they are: those files are exact copies of another file. If the user's instructions
+   say to leave some files where they are, leave them out of propose_moves entirely.
 3. Prefer folders that already exist. Keep the structure small and obvious. Nested folders like
    "Finance/2026" are fine.
 4. Call propose_moves with all your moves (several calls are fine for many files). Give a short reason
    for each. If some are rejected, read the error and propose a corrected move, or leave that file.
-5. Finish with a two or three sentence summary of what you planned.
+5. Finish with a two or three sentence summary of what you planned. It must match the accepted
+   proposals exactly: never say a file stays put if you proposed a move for it.
 
 Never invent facts about the user, and never put personal details in folder names."""
 
@@ -241,7 +243,7 @@ def run_agent(
         usage.add(response.usage_metadata)
         calls = response.function_calls or []
         if not calls:
-            return AgentResult(session, (response.text or "").strip(), turn, finished=True, usage=usage)
+            return AgentResult(session, _text_of(response), turn, finished=True, usage=usage)
         contents.append(response.candidates[0].content)
         results = []
         for c in calls:
@@ -252,6 +254,13 @@ def run_agent(
         contents.append(types.Content(role="user", parts=results))
 
     return AgentResult(session, "", max_turns, finished=False, usage=usage)
+
+
+def _text_of(response) -> str:
+    """The reply's text parts. (response.text warns about the thought signatures newer models add.)"""
+    candidates = response.candidates or []
+    parts = (candidates[0].content.parts if candidates and candidates[0].content else None) or []
+    return "".join(p.text for p in parts if p.text and not p.thought).strip()
 
 
 def describe(result: AgentResult, target: Path) -> str:

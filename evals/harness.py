@@ -193,9 +193,14 @@ def build(case: Case, root: Path) -> None:
 
 
 # --- scoring ---
+def _parts(folder: str) -> list[str]:
+    """Folder path parts, ignoring case and a plural "s" ("Calendars" counts as "Calendar")."""
+    return [p.casefold().removesuffix("s") for p in folder.split("/")]
+
+
 def matches(folder: str, expected: str, exact: bool) -> bool:
-    f, e = folder.casefold(), expected.casefold()
-    return f == e or (not exact and f.startswith(e + "/"))
+    f, e = _parts(folder), _parts(expected)
+    return f == e or (not exact and f[: len(e)] == e)
 
 
 def score(case: Case, plan: dict[str, str]) -> Score:

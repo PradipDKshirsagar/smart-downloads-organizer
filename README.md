@@ -29,7 +29,7 @@ and apply it. Every move can be undone.
 | **Observability** | Tool calls, accepted and rejected proposals stream live into the UI |
 | **Reversible** | Crash-safe undo log for every move |
 | **Evaluated** | An eval harness scores the agent's plans on 10 synthetic Downloads folders with known good outcomes, with the rules as a baseline ([evals](evals/README.md)) |
-| **Tested offline** | 109 tests; agent conversations run through the real Gemini SDK with a scripted network layer |
+| **Tested offline** | 110 tests; agent conversations run through the real Gemini SDK with a scripted network layer |
 | **Privacy** | Sends names, sizes and dates only, never file contents. Agent mode is opt-in |
 
 How it's built and why: **[Agent design](docs/agent-design.md)** (architecture, the loop, tool

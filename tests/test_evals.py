@@ -83,6 +83,11 @@ class EvalHarnessTest(unittest.TestCase):
         self.assertEqual(s.accuracy, 0.5)
         self.assertEqual(s.violations, [])
 
+        self.assertTrue(harness.score(case, {"b.png": "images"}).files[1].correct)
+        self.assertTrue(harness.matches("Calendars", "Calendar", exact=True))  # plural "s" is ignored
+        self.assertTrue(harness.matches("Finances/2026", "Finance", exact=False))
+        self.assertFalse(harness.matches("Financial", "Finance", exact=False))
+
         case.exact = True
         self.assertFalse(harness.score(case, {"a.pdf": "Documents/Statements"}).files[0].correct)
         self.assertTrue(harness.score(case, {}).files[3].correct)  # not planning a "stay" file is right

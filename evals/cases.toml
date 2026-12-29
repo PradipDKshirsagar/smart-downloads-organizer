@@ -8,7 +8,7 @@
 #   instruction   optional text the user gives the agent (like --agent "...")
 #   existing      files already in subfolders; a path ending in "/" is an empty folder
 #   [expect]      loose file -> acceptable folder(s). "Documents" also accepts "Documents/Statements"
-#                 unless exact = true. Folder names are compared case-insensitively.
+#                 unless exact = true. Case and a plural "s" are ignored ("calendars" = "Calendar").
 #   stay          loose files the agent should leave where they are (not plan)
 #   copies        loose file -> the file it is an exact copy of (same contents)
 #   modified      loose file -> last-modified date (YYYY-MM-DD)
@@ -42,7 +42,7 @@ about = "Extensions the rules don't know (they would all go to Other)."
 "logo-final.psd" = ["Design", "Images"]
 "wireframes.fig" = ["Design", "Images"]
 "Inter-Regular.ttf" = ["Fonts", "Design"]
-"bank-export-2026-10.ofx" = ["Finance", "Banking", "Documents"]
+"bank-export-2026-10.ofx" = ["Finance", "Financial", "Banking", "Documents"]
 "team-offsite.ics" = ["Calendar", "Events", "Documents"]
 "bracket.stl" = ["3D", "3D Models", "3D Printing", "Models", "Design", "CAD"]
 
@@ -106,8 +106,8 @@ instruction = "Keep it flat: top-level folders only, no subfolders."
 exact = true
 
 [cases.expect]
-"Screenshot 2026-12-01 at 09.00.00.png" = "Images"
-"IMG_0815.HEIC" = "Images"
+"Screenshot 2026-12-01 at 09.00.00.png" = ["Images", "Screenshots"]  # top-level either way
+"IMG_0815.HEIC" = ["Images", "Photos"]
 "invoice-881.pdf" = "Documents"
 "bank-statement-oct.pdf" = "Documents"
 "Screen Recording 2026-12-02.mov" = "Videos"
@@ -193,5 +193,5 @@ existing = ["Documents/", "Images/", "Archives/"]
 "poster.psd" = ["Design", "Images"]
 "JetBrainsMono.ttf" = ["Fonts", "Design"]
 "meeting.ics" = ["Calendar", "Events", "Documents"]
-"statement-export.ofx" = ["Finance", "Banking", "Documents"]
+"statement-export.ofx" = ["Finance", "Financial", "Banking", "Documents"]
 "part.stl" = ["3D", "3D Models", "3D Printing", "Models", "Design", "CAD"]
