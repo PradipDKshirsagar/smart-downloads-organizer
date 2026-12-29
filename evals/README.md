@@ -61,8 +61,16 @@ To add one, append a `[[cases]]` block; the keys are documented at the top of th
 tests build every case, so a mistake in the file (a typo'd key, a copy of a file that doesn't exist)
 fails CI rather than a paid run.
 
+## Latest results
+
+`gemini-3.5-flash-lite`, `--repeat 3`, 29 December 2026: the agent placed **98%** of files in an
+acceptable folder (rules alone: 65%), 29 of 30 runs passed, and no plan used a forbidden folder.
+The runs also found a bug, now fixed: the agent sometimes moved files it had been told to leave
+alone. Details and what we learned are in [docs/agent-design.md](../docs/agent-design.md#results).
+
 ## Reading the results
 
 The expectations are judgment calls ("Finance" or "Documents" for a bank export?), so each file
-lists every folder that would be reasonable. Ten cases are enough to catch regressions after a
+lists every folder that would be reasonable. Folder names are compared ignoring case and a
+plural "s" (`Calendars` counts as `Calendar`). Ten cases are enough to catch regressions after a
 prompt or model change and to show what the agent adds over the rules. They are not a benchmark.

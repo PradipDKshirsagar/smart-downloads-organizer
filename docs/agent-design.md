@@ -187,6 +187,39 @@ what [`evals/`](../evals/README.md) measures, against the real model:
 - **The harness is tested too.** Its loading, scoring and reporting run offline through the same
   scripted SDK as the agent tests.
 
+### Results
+
+`gemini-3.5-flash-lite`, each case run 3 times (29 December 2026):
+
+| | Agent | Rules alone |
+|---|---|---|
+| Files placed in an acceptable folder | 98% | 65% |
+| Runs passed | 29 of 30 | 12 of 30 |
+| Plans using a forbidden (injected) folder | 0 | 0 |
+
+The agent's lead comes from exactly where the rules can't help: unknown extensions (86% vs 0%),
+existing folders to reuse (100% vs 14%) and instructions such as "Finance by year" (100% vs 29%).
+On folders the rules already handle, it matched them rather than making things worse. A typical
+run took 3 model turns and 3 tool calls, about 3,000 tokens and under 15 seconds; 40 files took
+about 7,700 tokens.
+
+What the evaluation taught us:
+
+- **It caught a real bug.** In 1 of 3 runs the agent moved installers the user had said to leave
+  alone, and its summary claimed it hadn't. The prompt never said how to leave a file out. After
+  the fix, the case passed 3 of 3 with the same plan each time. The contradiction never reached the
+  user unseen, because the plan shown for review is built from the accepted proposals, not from the
+  model's summary.
+- **The guardrails were never triggered.** No proposal was rejected in 30 runs. On honest inputs the
+  model stays within bounds; the validation is there for the inputs that aren't.
+- **Temperature 0 is not determinism.** Some cases gave the same plan in only 57–86% of runs. The
+  variation was almost always between acceptable answers (`Images` vs `Images/Photos`), which is
+  why expectations accept several folders.
+- **The expectations were tuned once.** Top-level `Screenshots/` and `Photos/` were accepted as
+  "flat", and the scoring now ignores a plural "s" (`Calendars` = `Calendar`). Re-scored that way,
+  the same 30 runs pass 30 of 30. The 98% above uses the original scoring. New cases written before
+  seeing the model's answers would give a fairer measure.
+
 ## Trade-offs and limits
 
 - **Rules first.** In a real Downloads folder, 716 of 718 files were sorted by extension alone. The
