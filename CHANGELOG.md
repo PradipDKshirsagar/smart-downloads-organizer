@@ -11,6 +11,10 @@ and the project uses [semantic versioning](https://semver.org/).
   `v1beta`, the endpoint the tool was tested on, because google-genai 3.x changed its default to `v1`.
 - CI uses `actions/checkout` and `actions/setup-python` v7 (Node 24).
 
+### Documentation
+- README leads with the AI agent. New [docs/agent-design.md](docs/agent-design.md): architecture, the
+  agent loop, tool design, guardrails with their tests, the prompt-injection threat model and testing.
+
 ## [0.5.0] - 2026-12-29
 
 ### Added

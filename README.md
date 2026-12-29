@@ -1,25 +1,49 @@
 # Smart Downloads Organizer
 
+**A tool-using AI agent that organizes your Downloads folder, with every action checked in code.**
+
 [![tests](https://github.com/PradipDKshirsagar/smart-downloads-organizer/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/PradipDKshirsagar/smart-downloads-organizer/actions/workflows/tests.yml)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
+![Gemini](https://img.shields.io/badge/LLM-Gemini%20function%20calling-8e75b2)
+![Agent](https://img.shields.io/badge/AI%20agent-human--in--the--loop-2dd4bf)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-A safe, fast command-line tool, with an optional app-like interface, that tidies a messy Downloads
-folder into category folders.
+Give it a messy folder and, optionally, an instruction like *"tax files go to Finance/2026"*. A
+Gemini agent explores the folder with tools, proposes where each file should go and why, and
+corrects itself when code rejects a proposal. You review the plan, untick what you disagree with,
+and apply it. Every move can be undone.
 
-Most files are sorted instantly by extension. Only files the rules can't place are sent to
-**Google Gemini**, and only their *filenames*, never their contents.
-
-Want the AI to do more? Opt-in **agent mode** (`--agent`) lets Gemini plan the whole folder with
-tools, while code checks every move it proposes. See [Agent mode](#agent-mode).
-
-Prefer clicking to typing? `downloads-organizer --ui` opens a local, app-like window in your browser:
-review the plan, untick anything you disagree with, press **Apply**, and **Undo** if you change your
-mind. See [App-like interface](#app-like-interface---ui).
-
-![The app-like interface: the agent plans with tools, you review the plan, Apply, then Undo](docs/ui-demo.gif)
+![The AI agent at work: it explores files with tools, proposes a plan with reasons, you review and apply, then undo](docs/ui-demo.gif)
 
 <sub>Demo on sample files. The agent's replies were scripted for the recording.</sub>
+
+## The AI agent at a glance
+
+| | |
+|---|---|
+| **Agent loop** | Hand-written tool-calling loop over Gemini function calling, with a 25-turn budget and fail-closed error handling |
+| **Tools** | `list_files`, `list_folders`, `propose_moves`. The model can look and propose, never act |
+| **Guardrails** | Every proposal is validated in code (no path traversal, only files it was shown, no overwrites). Rejections are explained back so the agent corrects itself |
+| **Prompt injection contained** | Filenames are untrusted input. The agent has no destructive capability, so a manipulated plan can only be one you see and reject |
+| **Human in the loop** | Dry run by default. Review every move with its reason in the CLI or a local web UI, untick moves, then apply |
+| **Observability** | Tool calls, accepted and rejected proposals stream live into the UI |
+| **Reversible** | Crash-safe undo log for every move |
+| **Tested offline** | 100 tests; agent conversations run through the real Gemini SDK with a scripted network layer |
+| **Privacy** | Sends names, sizes and dates only, never file contents. Agent mode is opt-in |
+
+How it's built and why: **[Agent design](docs/agent-design.md)** (architecture, the loop, tool
+design, guardrails, threat model, testing).
+
+```bash
+downloads-organizer --agent "tax files go to Finance/2026"   # the agent plans; nothing moves
+downloads-organizer --ui                                      # the same, in an app-like window
+```
+
+## Also a fast, rules-first organizer
+
+The agent sits on top of a deterministic organizer that works on its own, with no AI at all. Most
+files are sorted instantly by extension, and only files the rules can't place are sent to
+**Google Gemini**, and only their *filenames*, never their contents.
 
 ```text
 $ downloads-organizer
@@ -391,7 +415,8 @@ and a smoke test of the installed command on every push.
 │   ├── cli.py          # the downloads-organizer command
 │   └── paths.py        # where logs and config live
 ├── tests/test_organizer.py   # unit tests (no network, no real Trash)
-├── docs/                     # screenshots
+├── docs/agent-design.md      # how the agent is built and why
+├── docs/                     # demo GIF and screenshot
 ├── config.example.toml       # sample custom rules
 ├── pyproject.toml            # package metadata, command, ruff settings
 ├── CHANGELOG.md
