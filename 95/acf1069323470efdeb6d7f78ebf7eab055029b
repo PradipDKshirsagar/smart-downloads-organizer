@@ -1,0 +1,47 @@
+CHANGELOG.md
+  s_a0d287a50a7488::t_83f503889a7399 8-21
+README.md
+  s_a0d287a50a7488::t_48f1531f8233dd 29,31-32,310-342,433,435-437,440,445-450,453-456,472
+docs/agent-design.md
+  s_a0d287a50a7488::t_738ff08d73ca92 150-162,182-187,192,194-196,205-207,211-215,218-229,233-243,246-250,258
+downloads_organizer/agent.py
+  s_a0d287a50a7488::t_e450b5437630f1 22,213,242-288,311
+downloads_organizer/cli.py
+  s_a0d287a50a7488::t_b6387a96cd2d96 9,75-81,86-96,107-110,186-188,196-204
+downloads_organizer/tracing.py
+  s_a0d287a50a7488::t_a97139feb737f2 1-166
+downloads_organizer/ui.py
+  s_a0d287a50a7488::t_988522a9b9918e 28,172-180
+downloads_organizer/web/index.html
+  s_a0d287a50a7488::t_cb74bb586ffdec 423-426
+evals/README.md
+  s_a0d287a50a7488::t_96f01c1007e659 35-36,47,61-75,83-94,100
+evals/__main__.py
+  s_a0d287a50a7488::t_45ee038306d71d 17,56,59-60,68,73-75,118-125,142-146,206,209-212
+evals/cases.toml
+  s_a0d287a50a7488::t_44af01fdb04c97 12,199-374
+evals/harness.py
+  s_a0d287a50a7488::t_6446358b5f343b 99-102,219-222,286-292,298-303
+pyproject.toml
+  s_a0d287a50a7488::t_be506448748ce3 33
+tests/test_evals.py
+  s_a0d287a50a7488::t_2df8b8084954d6 96-101,122,125-138,156-158,179-180
+tests/test_organizer.py
+  s_a0d287a50a7488::t_b8588e269d4901 1,21-27,957-1046
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "95acf1069323470efdeb6d7f78ebf7eab055029b",
+  "prompts": {},
+  "sessions": {
+    "s_a0d287a50a7488": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_a0d287a50a7488",
+        "model": "unknown"
+      },
+      "human_author": "Pradip Kshirsagar <46325902+PradipDKshirsagar@users.noreply.github.com>"
+    }
+  }
+}
