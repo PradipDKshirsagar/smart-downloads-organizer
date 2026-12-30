@@ -1,0 +1,19 @@
+.github/workflows/evals.yml
+  s_6b38f35ed751c8::t_402bdb069693ba 71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "491ae70811544aa5ee88b36f8b59307d2414c20b",
+  "prompts": {},
+  "sessions": {
+    "s_6b38f35ed751c8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_6b38f35ed751c8",
+        "model": "unknown"
+      },
+      "human_author": "Pradip Kshirsagar <46325902+PradipDKshirsagar@users.noreply.github.com>"
+    }
+  }
+}
