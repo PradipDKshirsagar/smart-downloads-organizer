@@ -5,6 +5,8 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-30
+
 ### Added
 - Tracing for agent runs: latency and tokens for every model turn, duration and outcome of every
   tool call. Runs end with their cost (`· 2,900 tokens · 4.1 s`) in the CLI and the UI, and save a
@@ -14,6 +16,11 @@ and the project uses [semantic versioning](https://semver.org/).
 - Evaluation: 15 more cases (25 in all) and new metrics from the trace: tool use (listed the files
   before proposing), hallucinated file names, and calls to tools that don't exist. Expectations can
   include `"(stay)"` when leaving a file in place is also fine.
+- A 60-tool-call limit per agent run, alongside the 25-turn limit, so a model that loops on tools
+  stops with a partial plan and a warning that names the limit it hit.
+- An evaluation workflow on GitHub Actions (on demand and weekly, using a `GEMINI_API_KEY` secret):
+  results in the job summary, the JSON report as an artifact.
+- An agent-loop state diagram in the README, including the failure paths.
 
 ### Fixed
 - The evaluation retries Gemini's `503 UNAVAILABLE` ("high demand") errors like rate limits,
@@ -121,6 +128,7 @@ and the project uses [semantic versioning](https://semver.org/).
 - Never overwrites: name clashes become `name (1).ext`. Skips hidden files and unfinished downloads.
 - Unit tests and GitHub Actions CI.
 
+[0.7.0]: https://github.com/PradipDKshirsagar/smart-downloads-organizer/releases/tag/v0.7.0
 [0.6.0]: https://github.com/PradipDKshirsagar/smart-downloads-organizer/releases/tag/v0.6.0
 [0.5.0]: https://github.com/PradipDKshirsagar/smart-downloads-organizer/releases/tag/v0.5.0
 [0.4.0]: https://github.com/PradipDKshirsagar/smart-downloads-organizer/releases/tag/v0.4.0

@@ -161,6 +161,6 @@ def report(summary: dict, spans: list[Span]) -> str:
     rows.append(
         f"Tokens {summary.get('total_tokens', 0):,} (prompt {summary.get('prompt_tokens', 0):,}, "
         f"output {summary.get('output_tokens', 0):,}, thinking {summary.get('thinking_tokens', 0):,})"
-        + ("" if summary.get("finished", True) else " · stopped at the turn limit")
+        + ("" if summary.get("finished", True) else f" · stopped at {summary.get('stop_reason', 'a limit')}")
     )
     return "\n".join(rows)

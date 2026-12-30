@@ -398,7 +398,7 @@ function renderPlan() {
 function renderMoves(body) {
   const r = job.result;
   if (r.summary) body.appendChild(el("div", "note summary", r.summary));
-  if (r.finished === false) body.appendChild(el("div", "note error", `The agent hit its ${r.turns}-turn limit; only the moves below were planned.`));
+  if (r.finished === false) body.appendChild(el("div", "note error", `The agent hit ${r.stop_reason || "its limit"}; only the moves below were planned.`));
   if (!r.moves.length) { body.appendChild(el("div", "note", "The plan has no moves.")); }
   const groups = new Map();
   for (const m of r.moves) { if (!groups.has(m.folder)) groups.set(m.folder, []); groups.get(m.folder).push(m); }

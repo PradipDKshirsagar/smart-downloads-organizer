@@ -25,6 +25,15 @@ expected and planned folder in `evals/results/` (git-ignored). Use `--out FILE` 
 change where it goes. The exit code is 0 only if every run passed. Rate-limit errors (429) are
 retried after 30 and 60 seconds (`--retries`); other errors are recorded and the run moves on.
 
+### On GitHub Actions
+
+The [evals workflow](../.github/workflows/evals.yml) runs the evaluation against the real model:
+start it from the Actions tab ("Run workflow", optionally with a repeat count and case names), and
+it also runs every Monday. It needs a `GEMINI_API_KEY` repository secret (Settings > Secrets and
+variables > Actions); without one it is skipped with a notice. The results table goes into the job
+summary and the JSON report is kept as the `eval-report` artifact for 90 days. Misses don't fail the
+job (they are the result); a setup error does.
+
 ## What is measured
 
 | Column | Meaning |

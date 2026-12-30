@@ -95,6 +95,7 @@ class CaseRun:
     score: Score | None = None  # None if the run failed
     passed: bool = False
     finished: bool = False
+    stop_reason: str = ""
     rejected: int = 0
     looked_first: bool = False  # called list_files before its first propose_moves
     proposals: int = 0
@@ -280,6 +281,7 @@ def run_case(case: Case, client=None, model: str = agent.MODEL, rules: Rules = D
 
     run.score = score(case, _plan_names(result.session.plan))
     run.finished = result.finished
+    run.stop_reason = result.stop_reason
     run.turns = result.turns
     run.tool_calls = result.session.tool_calls
     run.usage = result.usage

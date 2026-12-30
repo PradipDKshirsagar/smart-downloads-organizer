@@ -22,6 +22,7 @@ from .rules import DEFAULT_RULES, DUPLICATES, ConfigError, Rules, _check_folder_
 from .tracing import Trace
 
 MAX_TURNS = 25  # model round-trips before we stop and keep whatever was planned
+MAX_TOOL_CALLS = 60  # tool calls in one run (a normal run makes 3-5); stops a model that loops on tools
 MAX_REASON = 200
 
 SYSTEM_PROMPT = """You organize the loose files in a user's Downloads folder into sensible folders.
@@ -208,9 +209,10 @@ class AgentResult:
     session: AgentSession
     summary: str
     turns: int
-    finished: bool  # False if we stopped at MAX_TURNS
+    finished: bool  # False if we stopped at a limit
     usage: Usage = field(default_factory=Usage)
     trace: Trace = field(default_factory=Trace)
+    stop_reason: str = ""  # which limit stopped an unfinished run, e.g. "the 25-turn limit"
 
 
 def run_agent(
@@ -220,6 +222,7 @@ def run_agent(
     instruction: str = "",
     client=None,
     max_turns: int = MAX_TURNS,
+    max_tool_calls: int = MAX_TOOL_CALLS,
     on_tool_call=None,
     model: str = MODEL,
 ) -> AgentResult:
@@ -254,6 +257,10 @@ def run_agent(
             if not calls:
                 run["finished"] = True
                 return AgentResult(session, _text_of(response), turn, True, usage, trace)
+            if session.tool_calls + len(calls) > max_tool_calls:  # don't run the calls that would exceed it
+                reason = f"the {max_tool_calls}-tool-call limit"
+                run.update(finished=False, stop_reason=reason)
+                return AgentResult(session, "", turn, False, usage, trace, stop_reason=reason)
             contents.append(response.candidates[0].content)
             results = []
             for c in calls:
@@ -264,8 +271,9 @@ def run_agent(
                     on_tool_call(c.name, dict(c.args or {}), result)
                 results.append(types.Part.from_function_response(name=c.name, response=result))
             contents.append(types.Content(role="user", parts=results))
-        run["finished"] = False
-    return AgentResult(session, "", max_turns, False, usage, trace)
+        reason = f"the {max_turns}-turn limit"
+        run.update(finished=False, stop_reason=reason)
+    return AgentResult(session, "", max_turns, False, usage, trace, stop_reason=reason)
 
 
 def _tool_stats(name: str | None, args: dict | None, result: dict) -> dict:
@@ -305,7 +313,7 @@ def describe(result: AgentResult, target: Path) -> str:
     if left:
         lines.append(f"\nNot planned, will stay where they are: {', '.join(left)}")
     if not result.finished:
-        lines.append(f"\n[WARN] The agent hit the {result.turns}-turn limit; only the moves above were planned.")
+        lines.append(f"\n[WARN] The agent hit {result.stop_reason}; only the moves above were planned.")
     if result.summary:
         lines.append(f"\nAgent's summary: {result.summary}")
     lines.append(f"({result.turns} model turn(s), {s.tool_calls} tool call(s)) · {result.trace.one_line()}")

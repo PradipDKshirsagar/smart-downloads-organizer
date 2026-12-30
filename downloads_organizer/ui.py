@@ -175,6 +175,7 @@ class App:
             "turns": result.turns,
             "tool_calls": result.session.tool_calls,
             "finished": result.finished,
+            "stop_reason": result.stop_reason,
             "tokens": stats["total_tokens"],
             "seconds": stats["seconds"],
         }

@@ -3,6 +3,7 @@
 **A tool-using AI agent that organizes your Downloads folder, with every action checked in code.**
 
 [![tests](https://github.com/PradipDKshirsagar/smart-downloads-organizer/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/PradipDKshirsagar/smart-downloads-organizer/actions/workflows/tests.yml)
+[![evals](https://github.com/PradipDKshirsagar/smart-downloads-organizer/actions/workflows/evals.yml/badge.svg)](https://github.com/PradipDKshirsagar/smart-downloads-organizer/actions/workflows/evals.yml)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![Gemini](https://img.shields.io/badge/LLM-Gemini%20function%20calling-8e75b2)
 ![Agent](https://img.shields.io/badge/AI%20agent-human--in--the--loop-2dd4bf)
@@ -21,7 +22,7 @@ and apply it. Every move can be undone.
 
 | | |
 |---|---|
-| **Agent loop** | Hand-written tool-calling loop over Gemini function calling, with a 25-turn budget and fail-closed error handling |
+| **Agent loop** | Hand-written tool-calling loop over Gemini function calling, with a 25-turn and 60-tool-call budget and fail-closed error handling |
 | **Tools** | `list_files`, `list_folders`, `propose_moves`. The model can look and propose, never act |
 | **Guardrails** | Every proposal is validated in code (no path traversal, only files it was shown, no overwrites). Rejections are explained back so the agent corrects itself |
 | **Prompt injection contained** | Filenames are untrusted input. The agent has no destructive capability, so a manipulated plan can only be one you see and reject |
@@ -29,11 +30,32 @@ and apply it. Every move can be undone.
 | **Observability** | Every run is traced: latency and tokens for each model turn and tool call, saved locally without file names. `--trace-report` shows the breakdown; optional OpenTelemetry export. Tool calls stream live into the UI |
 | **Reversible** | Crash-safe undo log for every move |
 | **Evaluated** | On 25 synthetic Downloads folders with known good outcomes, the agent placed **99%** of files correctly vs 61% for the rules alone, listed the files before proposing in every run, named **0** non-existent files in 420 proposals, and never followed an injected instruction ([evals](evals/README.md)) |
-| **Tested offline** | 115 tests; agent conversations run through the real Gemini SDK with a scripted network layer |
+| **Tested offline** | 117 tests; agent conversations run through the real Gemini SDK with a scripted network layer |
 | **Privacy** | Sends names, sizes and dates only, never file contents. Agent mode is opt-in |
 
 How it's built and why: **[Agent design](docs/agent-design.md)** (architecture, the loop, tool
 design, guardrails, threat model, testing).
+
+```mermaid
+stateDiagram-v2
+    [*] --> Exploring: your instruction
+    Exploring --> Exploring: list_files / list_folders
+    Exploring --> Proposing: propose_moves
+    Proposing --> Validating: checked in code
+    Validating --> Proposing: rejected, reason sent back
+    Validating --> Summarizing: accepted
+    Summarizing --> Review: plan + summary
+    Exploring --> Review: turn or tool-call limit (partial plan, warning)
+    Proposing --> Review: turn or tool-call limit (partial plan, warning)
+    Exploring --> Failed: API error
+    Proposing --> Failed: API error
+    Failed --> [*]: nothing moved
+    Review --> Applied: you apply (dry run until then)
+    Review --> [*]: you cancel, nothing moved
+    Applied --> Undone: --undo
+    Applied --> [*]
+    Undone --> [*]
+```
 
 ```bash
 downloads-organizer --agent "tax files go to Finance/2026"   # the agent plans; nothing moves
@@ -454,6 +476,9 @@ A case passes when at least 80% of its files land in an acceptable folder and no
 the files before proposing?), **hallucinated files** (proposals for files that don't exist), calls
 to tools that don't exist, rejected proposals, turns, tokens and time, and is saved as JSON in
 `evals/results/`. See [evals/README.md](evals/README.md).
+
+The [evals workflow](.github/workflows/evals.yml) runs the same evaluation on GitHub Actions, on
+demand and weekly, with the results table in the job summary and the JSON report as an artifact.
 
 ## Project structure
 

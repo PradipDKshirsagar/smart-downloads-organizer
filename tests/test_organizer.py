@@ -1120,7 +1120,18 @@ class AgentModeTest(TempFolderTest):
         result = agent.run_agent(self.target, [self.target / "a.pdf"], max_turns=3)
         self.assertFalse(result.finished)
         self.assertEqual(result.turns, 3)
-        self.assertIn("turn limit", agent.describe(result, self.target))
+        self.assertIn("hit the 3-turn limit", agent.describe(result, self.target))
+        self.assertEqual(self.files(), ["a.pdf"])
+
+    def test_the_tool_call_limit_stops_an_agent_that_loops_on_tools(self):
+        make_files(self.target, ["a.pdf"])
+        ScriptedGemini(self, [[fn_call("list_files"), fn_call("list_folders")]] * 20)
+        result = agent.run_agent(self.target, [self.target / "a.pdf"], max_tool_calls=5)
+        self.assertFalse(result.finished)
+        self.assertEqual(result.session.tool_calls, 4)  # the 3rd pair would have exceeded 5, so it never ran
+        self.assertEqual(result.stop_reason, "the 5-tool-call limit")
+        self.assertIn("hit the 5-tool-call limit", agent.describe(result, self.target))
+        self.assertEqual(result.trace.summary()["stop_reason"], "the 5-tool-call limit")
         self.assertEqual(self.files(), ["a.pdf"])
 
     def test_unknown_tools_get_an_error_instead_of_a_crash(self):

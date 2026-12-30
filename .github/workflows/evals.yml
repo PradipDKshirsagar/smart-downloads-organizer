@@ -1,0 +1,75 @@
+# Scores the agent against the real Gemini model (evals/cases.toml) and publishes the results.
+# Needs a GEMINI_API_KEY repository secret; without it the run is skipped with a notice.
+# Start it from the Actions tab ("Run workflow"); it also runs once a week.
+name: evals
+
+on:
+  workflow_dispatch:
+    inputs:
+      repeat:
+        description: "Runs per case (3 checks consistency)"
+        default: "1"
+      cases:
+        description: "Comma-separated case names (blank: all 25)"
+        default: ""
+  schedule:
+    - cron: "0 6 * * 1" # Mondays 06:00 UTC
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evals
+  cancel-in-progress: false
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install .
+
+      - name: Check for the API key
+        id: key
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -n "$GEMINI_API_KEY" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No GEMINI_API_KEY secret: skipping the scored run. Add it under Settings > Secrets and variables > Actions."
+          fi
+
+      - name: Run the evaluation
+        if: steps.key.outputs.present == 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          REPEAT: ${{ inputs.repeat || '1' }}
+          CASES: ${{ inputs.cases }}
+        run: |
+          args=(--repeat "$REPEAT" --delay 5 --out evals/results/report.json)
+          if [ -n "$CASES" ]; then args+=(--cases "$CASES"); fi
+          set +e
+          python -m evals "${args[@]}" | tee evals-output.txt
+          status=${PIPESTATUS[0]}
+          {
+            echo "## Agent evaluation (gemini, ${REPEAT} run(s) per case)"
+            echo '```'
+            cat evals-output.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          # 1 = some cases below their bar (reported above, not a broken build); 2 = setup error
+          if [ "$status" -eq 2 ]; then exit 2; fi
+
+      - name: Keep the JSON report
+        if: always() && steps.key.outputs.present == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: eval-report
+          path: evals/results/report.json
+          if-no-files-found: ignore
+          retention-days: 90

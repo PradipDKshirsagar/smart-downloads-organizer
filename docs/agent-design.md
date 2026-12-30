@@ -62,6 +62,8 @@ for turn in range(1, max_turns + 1):
     calls = response.function_calls or []
     if not calls:  # the model is done: keep its summary
         return AgentResult(session, response.text, turn, finished=True)
+    if session.tool_calls + len(calls) > max_tool_calls:  # don't run calls past the cap
+        return AgentResult(session, "", turn, finished=False)
     contents.append(response.candidates[0].content)  # keep the model's turn (and thought signatures)
     results = []
     for c in calls:
@@ -72,8 +74,9 @@ for turn in range(1, max_turns + 1):
 return AgentResult(session, "", max_turns, finished=False)  # budget exhausted
 ```
 
-- **Bounded:** at most 25 model turns (`MAX_TURNS`). Hitting the limit keeps what was already
-  planned and says so, instead of failing or looping forever.
+- **Bounded:** at most 25 model turns (`MAX_TURNS`) and 60 tool calls (`MAX_TOOL_CALLS`; a normal
+  run makes 3-5). Hitting either limit keeps what was already planned and names the limit it hit,
+  instead of failing or looping forever.
 - **Deterministic settings:** `temperature=0.0`, a fixed system prompt, and tool results returned as
   structured JSON.
 - **Fails closed:** any API error (no key, quota, network) ends the run before anything moves.
@@ -117,7 +120,7 @@ Every layer assumes the one before it failed.
 | Overwriting data | Mover never overwrites (`name (1).ext`) | `mover.unique_destination` | `test_apply_moves_through_the_normal_mover_with_undo` |
 | Bad plan applied | Dry run by default; the user reviews every move with its reason | `cli.run_agent_mode`, `ui.App.apply` | `test_agent_plan_shows_tool_calls_and_rejections_and_moves_nothing` |
 | Any mistake at all | Every move is in a crash-safe undo log; `--undo` reverts it | `mover.MoveLog`, `mover.undo` | `test_undo_log_survives_a_crash_mid_run` |
-| Runaway loop / cost | 25-turn budget | `run_agent` | `test_the_turn_limit_stops_a_runaway_agent` |
+| Runaway loop / cost | 25-turn and 60-tool-call budgets | `run_agent` | `test_the_turn_limit_stops_a_runaway_agent`, `test_the_tool_call_limit_stops_an_agent_that_loops_on_tools` |
 | Leaking file contents | Tools expose metadata only; contents are never read for the model | `AgentSession.list_files` | `test_file_contents_are_never_sent` |
 | Browser abuse of the local UI | Bound to `127.0.0.1`, per-launch token, Host check, plan kept server-side | `ui.Handler`, `ui.App.apply` | `test_the_browser_cannot_add_files_or_folders_to_the_plan` |
 

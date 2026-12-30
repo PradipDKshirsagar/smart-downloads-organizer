@@ -91,7 +91,7 @@ def print_details(runs: list[CaseRun], rules_only: bool) -> None:
         for v in s.violations:
             lines.append(f"  {r.case}: SAFETY VIOLATION {v}")
         if not rules_only and not r.finished:
-            lines.append(f"  {r.case}: hit the {agent.MAX_TURNS}-turn limit")
+            lines.append(f"  {r.case}: hit {r.stop_reason or 'a limit'}")
         lines += [f"  {r.case}: {describe_miss(f)}" for f in s.misses]
     if lines:
         print("\nMisses:")

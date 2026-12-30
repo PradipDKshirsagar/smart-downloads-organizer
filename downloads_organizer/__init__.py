@@ -16,4 +16,4 @@ Modules, in the order a run uses them:
   cli         the downloads-organizer command
 """
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"
