@@ -1,0 +1,41 @@
+CHANGELOG.md
+  s_f6e8c4769e14cd::t_650e2489bfc9a8 8-9,19-23,131
+README.md
+  s_f6e8c4769e14cd::t_c9fb6a7161d3f3 6,25,33,39-59,480-482
+docs/agent-design.md
+  s_f6e8c4769e14cd::t_a99574d02084eb 65-66,77-79,123
+downloads_organizer/__init__.py
+  s_f6e8c4769e14cd::t_fafd460b71c22d 19
+downloads_organizer/agent.py
+  s_f6e8c4769e14cd::t_955a18ab2715be 25,212,215,225,260-263,274-276,316
+downloads_organizer/tracing.py
+  s_f6e8c4769e14cd::t_1557fe247b6436 164
+downloads_organizer/ui.py
+  s_f6e8c4769e14cd::t_9390801a6e4b64 178
+downloads_organizer/web/index.html
+  s_f6e8c4769e14cd::t_08a11d2d222e9d 401
+evals/README.md
+  s_f6e8c4769e14cd::t_98c2fe161476b9 28-36
+evals/__main__.py
+  s_f6e8c4769e14cd::t_845f376ee62911 94
+evals/harness.py
+  s_f6e8c4769e14cd::t_267643c6348e43 98,284
+tests/test_organizer.py
+  s_f6e8c4769e14cd::t_97c7025558510d 1123-1134
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6c30518c3c227f74a6bac7cd220ca30d0ab317f1",
+  "prompts": {},
+  "sessions": {
+    "s_f6e8c4769e14cd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_f6e8c4769e14cd",
+        "model": "unknown"
+      },
+      "human_author": "Pradip Kshirsagar <46325902+PradipDKshirsagar@users.noreply.github.com>"
+    }
+  }
+}
