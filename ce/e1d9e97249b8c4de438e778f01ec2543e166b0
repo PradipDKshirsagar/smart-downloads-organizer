@@ -1,0 +1,29 @@
+CHANGELOG.md
+  s_9c83270104b4f2::t_30cad09c2482c5 8-16
+README.md
+  s_9c83270104b4f2::t_236de124c49551 35
+evals/README.md
+  s_9c83270104b4f2::t_439bdbe449d291 25-29,35-36,39
+evals/__main__.py
+  s_9c83270104b4f2::t_a486bc90e8771b 8,18-29,208,210-211,230-241,257-258
+evals/harness.py
+  s_9c83270104b4f2::t_17d72a9fba99b0 303-307,310
+tests/test_evals.py
+  s_9c83270104b4f2::t_1554fdafa75b66 160-177
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "cee1d9e97249b8c4de438e778f01ec2543e166b0",
+  "prompts": {},
+  "sessions": {
+    "s_9c83270104b4f2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_9c83270104b4f2",
+        "model": "unknown"
+      },
+      "human_author": "Pradip Kshirsagar <46325902+PradipDKshirsagar@users.noreply.github.com>"
+    }
+  }
+}
