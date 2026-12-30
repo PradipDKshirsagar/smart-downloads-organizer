@@ -55,7 +55,8 @@ jobs:
         run: |
           python - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
           from downloads_organizer.ai import make_client
-          names = [m.name.removeprefix("models/") for m in make_client().models.list()
+          client = make_client()  # keep a reference: the pager needs the open client
+          names = [m.name.removeprefix("models/") for m in client.models.list()
                    if "generateContent" in (m.supported_actions or []) and "gemini" in m.name]
           print("Models available for generateContent: " + ", ".join(sorted(names)) + "\n")
           PY
