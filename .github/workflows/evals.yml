@@ -12,6 +12,9 @@ on:
       cases:
         description: "Comma-separated case names (blank: all 25)"
         default: ""
+      model:
+        description: "Gemini model (blank: the agent's default)"
+        default: ""
   schedule:
     - cron: "0 6 * * 1" # Mondays 06:00 UTC
 
@@ -44,20 +47,35 @@ jobs:
             echo "::notice::No GEMINI_API_KEY secret: skipping the scored run. Add it under Settings > Secrets and variables > Actions."
           fi
 
+      - name: List the models this key can use
+        continue-on-error: true
+        if: steps.key.outputs.present == 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          from downloads_organizer.ai import make_client
+          names = [m.name.removeprefix("models/") for m in make_client().models.list()
+                   if "generateContent" in (m.supported_actions or []) and "gemini" in m.name]
+          print("Models available for generateContent: " + ", ".join(sorted(names)) + "\n")
+          PY
+
       - name: Run the evaluation
         if: steps.key.outputs.present == 'true'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           REPEAT: ${{ inputs.repeat || '1' }}
           CASES: ${{ inputs.cases }}
+          MODEL: ${{ inputs.model }}
         run: |
           args=(--repeat "$REPEAT" --delay 5 --out evals/results/report.json)
           if [ -n "$CASES" ]; then args+=(--cases "$CASES"); fi
+          if [ -n "$MODEL" ]; then args+=(--model "$MODEL"); fi
           set +e
           python -m evals "${args[@]}" | tee evals-output.txt
           status=${PIPESTATUS[0]}
           {
-            echo "## Agent evaluation (gemini, ${REPEAT} run(s) per case)"
+            echo "## Agent evaluation (${MODEL:-default model}, ${REPEAT} run(s) per case)"
             echo '```'
             cat evals-output.txt
             echo '```'
