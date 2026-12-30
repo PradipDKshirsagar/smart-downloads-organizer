@@ -32,7 +32,7 @@ wait for the model is shortened.</sub>
 | **Observability** | Every run is traced: latency and tokens for each model turn and tool call, saved locally without file names. `--trace-report` shows the breakdown; optional OpenTelemetry export. Tool calls stream live into the UI |
 | **Reversible** | Crash-safe undo log for every move |
 | **Evaluated** | On 25 synthetic Downloads folders with known good outcomes, the agent placed **99%** of files correctly vs 61% for the rules alone, listed the files before proposing in every run, named **0** non-existent files in 420 proposals, and never followed an injected instruction ([evals](evals/README.md)) |
-| **Tested offline** | 117 tests; agent conversations run through the real Gemini SDK with a scripted network layer |
+| **Tested offline** | 118 tests; agent conversations run through the real Gemini SDK with a scripted network layer |
 | **Privacy** | Sends names, sizes and dates only, never file contents. Agent mode is opt-in |
 
 How it's built and why: **[Agent design](docs/agent-design.md)** (architecture, the loop, tool

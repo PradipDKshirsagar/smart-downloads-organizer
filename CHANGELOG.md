@@ -5,6 +5,15 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- The evals workflow takes a `model` input and lists the models the key can use in the job summary.
+
+### Fixed
+- The evaluation stops as soon as a daily quota is used up (for example the free tier's requests
+  per day), saying when it resets, instead of retrying every remaining case for a quarter of an hour.
+  It exits with 2, so the workflow shows the run as not evaluated rather than as failing cases.
+- The evals workflow shows progress live in the log instead of only at the end.
+
 ## [0.7.0] - 2026-12-30
 
 ### Added

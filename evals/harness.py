@@ -300,9 +300,14 @@ def run_case(case: Case, client=None, model: str = agent.MODEL, rules: Rules = D
 TRANSIENT = ("429", "RESOURCE_EXHAUSTED", "503", "UNAVAILABLE")
 
 
+def is_daily_quota(error: str | None) -> bool:
+    """A used-up daily quota (e.g. the free tier's requests per day): retrying won't help today."""
+    return bool(error) and "RESOURCE_EXHAUSTED" in error and "PerDay" in error
+
+
 def is_transient(error: str | None) -> bool:
     """Rate limits and "model overloaded" errors: worth waiting and retrying, not a result."""
-    return bool(error) and any(code in error for code in TRANSIENT)
+    return bool(error) and any(code in error for code in TRANSIENT) and not is_daily_quota(error)
 
 
 def stability(runs: list[CaseRun]) -> float | None:

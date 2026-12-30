@@ -157,6 +157,24 @@ class EvalHarnessTest(unittest.TestCase):
         self.assertTrue(harness.is_transient("ServerError: 503 UNAVAILABLE. high demand"))
         self.assertFalse(harness.is_transient("ClientError: 400 INVALID_ARGUMENT"))
 
+    def test_a_used_up_daily_quota_stops_the_run_instead_of_retrying(self):
+        path = self.cases_file(TWO_FILES + TWO_FILES.replace('"tiny"', '"tiny-2"'))
+        daily = RuntimeError(
+            "429 RESOURCE_EXHAUSTED. Generate content requests per day limit exceeded on Free Tier. "
+            "quotaId: GenerateRequestsPerDayPerProjectPerModel-FreeTier. Please retry in 47m55.893028671s."
+        )
+        self.assertTrue(harness.is_daily_quota(str(daily)))
+        self.assertFalse(harness.is_transient(str(daily)))  # waiting a minute won't help
+        gemini = ScriptedGemini(self, [], error=daily)
+        with mock.patch("time.sleep") as sleep:
+            code, printed = self.run_main(["--file", str(path), "--repeat", "3", "--no-save"], gemini.client)
+        self.assertEqual(code, 2)  # couldn't evaluate, not "cases failed"
+        self.assertEqual(len(gemini.requests), 1)
+        sleep.assert_not_called()
+        self.assertIn("daily request quota for", printed)
+        self.assertIn("resets in about 47m55s", printed)
+        self.assertIn("1 more case(s) not run", printed)
+
     def test_the_command_prints_a_table_and_writes_a_report(self):
         path = self.cases_file(TWO_FILES)
         gemini = ScriptedGemini(

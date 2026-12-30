@@ -22,17 +22,21 @@ python -m evals --model <model> --delay 5   # another Gemini model; pause betwee
 
 Each run prints a table, then every miss, then totals, and saves a JSON report with every file's
 expected and planned folder in `evals/results/` (git-ignored). Use `--out FILE` or `--no-save` to
-change where it goes. The exit code is 0 only if every run passed. Rate-limit errors (429) are
-retried after 30 and 60 seconds (`--retries`); other errors are recorded and the run moves on.
+change where it goes. The exit code is 0 only if every run passed, 1 if some runs fell short, and 2
+if the evaluation couldn't run. Rate-limit and overload errors (429, 503) are retried after 30 and 60
+seconds (`--retries`); other errors are recorded and the run moves on. A used-up **daily** quota (the
+free tier allows a few dozen requests per model per day, and a full run needs about 75) stops the
+run at once with the time until it resets, instead of retrying every remaining case.
 
 ### On GitHub Actions
 
 The [evals workflow](../.github/workflows/evals.yml) runs the evaluation against the real model:
 start it from the Actions tab ("Run workflow", optionally with a repeat count and case names), and
-it also runs every Monday. It needs a `GEMINI_API_KEY` repository secret (Settings > Secrets and
+it also runs every Monday. A `model` input runs it on another Gemini model, and the job summary
+lists the models your key can use. It needs a `GEMINI_API_KEY` repository secret (Settings > Secrets and
 variables > Actions); without one it is skipped with a notice. The results table goes into the job
 summary and the JSON report is kept as the `eval-report` artifact for 90 days. Misses don't fail the
-job (they are the result); a setup error does.
+job (they are the result); a setup error or a used-up daily quota does.
 
 ## What is measured
 

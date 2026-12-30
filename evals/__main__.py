@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import time
 from dataclasses import asdict
@@ -14,7 +15,18 @@ from pathlib import Path
 
 from downloads_organizer import agent
 
-from .harness import CASES_FILE, STAY, CaseError, CaseRun, is_transient, load_cases, run_case, run_rules, stability
+from .harness import (
+    CASES_FILE,
+    STAY,
+    CaseError,
+    CaseRun,
+    is_daily_quota,
+    is_transient,
+    load_cases,
+    run_case,
+    run_rules,
+    stability,
+)
 
 RESULTS_DIR = Path(__file__).with_name("results")
 
@@ -193,7 +205,10 @@ def main(argv: list[str] | None = None, client=None) -> int:
         print(f"Evaluating agent mode with {args.model}: {len(cases)} case(s) x {args.repeat}. Nothing is moved.\n")
     groups: dict[str, list[CaseRun]] = {}
     first = True
+    quota_error = ""  # set when the daily quota runs out
     for case in cases:
+        if quota_error:
+            break
         for _ in range(args.repeat):
             if args.rules_only:
                 run = run_rules(case)
@@ -212,6 +227,18 @@ def main(argv: list[str] | None = None, client=None) -> int:
                     print(f"  {case.name}: {reason}, retrying in {wait}s")
                     time.sleep(wait)
             groups.setdefault(case.name, []).append(run)
+            if not args.rules_only and is_daily_quota(run.error):
+                quota_error = run.error
+                break
+
+    if quota_error:
+        retry = re.search(r"retry in ((?:\d+h)?(?:\d+m)?\d+)(?:\.\d+)?s", quota_error)
+        resets = f" (it resets in about {retry.group(1)}s)" if retry else ""
+        skipped = len(cases) - len(groups)
+        print(
+            f"[STOP] The daily request quota for {args.model} is used up{resets}. Stopped instead of retrying;"
+            f" {skipped} more case(s) not run. Try fewer cases (--cases), another model, or tomorrow.\n"
+        )
 
     runs = [r for rs in groups.values() for r in rs]
     t = totals(runs, args.rules_only)
@@ -227,6 +254,8 @@ def main(argv: list[str] | None = None, client=None) -> int:
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(report(args, runs, t), indent=2) + "\n")
         print(f"Report: {out}")
+    if quota_error:
+        return 2  # the evaluation couldn't run, which is different from cases failing
     return 0 if t["passed"] == t["runs"] else 1
 
 
