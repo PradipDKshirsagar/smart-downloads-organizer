@@ -16,7 +16,9 @@ and apply it. Every move can be undone.
 
 ![The AI agent at work: it explores files with tools, proposes a plan with reasons, you review and apply, then undo](docs/ui-demo.gif)
 
-<sub>Demo on sample files. The agent's replies were scripted for the recording.</sub>
+<sub>A real run of 0.7.0 with `gemini-3.5-flash-lite` on 17 sample files, instruction "money files go under
+Finance by year": 3 model turns, 4,525 tokens, 25 s, then Apply and Undo. Frames captured from the run; the
+wait for the model is shortened.</sub>
 
 ## The AI agent at a glance
 
@@ -378,7 +380,7 @@ downloads-organizer ~/Desktop --ui    # another folder
 1. Pick **Rules** (offline) or **AI agent**, and optionally type an instruction for the agent.
    Every agent plan asks first: *Send file details to Gemini?* says how many files' names, sizes and dates will go.
 2. **Make a plan.** In agent mode you watch its tool calls live (`list_files() → 17 file(s)`,
-   `propose_moves(17) → 16 accepted, 1 rejected`), including any proposal the code rejected and why.
+   `propose_moves(17) → 17 accepted, 0 rejected`), including any proposal the code rejected and why.
    When it's done, the plan shows the agent's summary and the run's cost (turns, tokens, seconds).
 3. Review the plan: each file shows where it would go and why, and the folder bar previews how many
    files each folder will get. Untick anything you disagree with.
