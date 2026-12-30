@@ -68,6 +68,7 @@ jobs:
           REPEAT: ${{ inputs.repeat || '1' }}
           CASES: ${{ inputs.cases }}
           MODEL: ${{ inputs.model }}
+          PYTHONUNBUFFERED: "1" # show progress live in the log (output is piped to tee)
         run: |
           args=(--repeat "$REPEAT" --delay 5 --out evals/results/report.json)
           if [ -n "$CASES" ]; then args+=(--cases "$CASES"); fi
