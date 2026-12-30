@@ -1,0 +1,19 @@
+README.md
+  s_b563409ace0f6c::t_6dc4d3d5d85e0b 19-21,383
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c7aff1889b2f34984a4abe3a63299bb629439e3a",
+  "prompts": {},
+  "sessions": {
+    "s_b563409ace0f6c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_b563409ace0f6c",
+        "model": "unknown"
+      },
+      "human_author": "Pradip Kshirsagar <46325902+PradipDKshirsagar@users.noreply.github.com>"
+    }
+  }
+}
